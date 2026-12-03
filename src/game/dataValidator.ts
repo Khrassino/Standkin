@@ -192,6 +192,24 @@ export interface CircleObstacleDef {
 
 export type ZoneObstacleDef = RectObstacleDef | CircleObstacleDef;
 
+export type TreeVariantId =
+  | 'forest_pine'
+  | 'olive_pine'
+  | 'spruce_teal'
+  | 'sage_conifer'
+  | 'emerald_pine';
+
+export interface ZoneTreeDef {
+  id: string;
+  variant: TreeVariantId;
+  x: number;
+  y: number;
+  trunkRadius: number;
+  canopyRadius: number;
+  seed: number;
+  rotation: number;
+}
+
 export interface ZoneDef {
   id: string;
   name: LocalizedText;
@@ -211,6 +229,7 @@ export interface ZoneDef {
     border: string;
   };
   obstacles: ZoneObstacleDef[];
+  trees: ZoneTreeDef[];
 }
 
 export interface ZonesDataCatalog {
@@ -277,6 +296,13 @@ const ACCESSORY_SLOT_IDS: readonly AccessorySlotId[] = [
   'hat',
   'scarf',
   'gloves',
+];
+const TREE_VARIANT_IDS: readonly TreeVariantId[] = [
+  'forest_pine',
+  'olive_pine',
+  'spruce_teal',
+  'sage_conifer',
+  'emerald_pine',
 ];
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -1268,6 +1294,63 @@ export function validateZonesCatalog(
       );
     });
 
+    const treesRaw = Array.isArray(obj.trees) ? obj.trees : [];
+    const treeIds = new Set<string>();
+    const trees: ZoneTreeDef[] = treesRaw.map((tEntry, tIdx) => {
+      const tField = `zones[${idx}].trees[${tIdx}]`;
+      const tObj = assertObject(file, tField, tEntry);
+      const tId = assertNonEmptyString(file, `${tField}.id`, tObj.id);
+      if (treeIds.has(tId)) {
+        throw new ContentValidationError(file, `${tField}.id`, `Duplicate tree id "${tId}".`);
+      }
+      treeIds.add(tId);
+
+      const variant = assertNonEmptyString(
+        file,
+        `${tField}.variant`,
+        tObj.variant
+      ) as TreeVariantId;
+      if (!TREE_VARIANT_IDS.includes(variant)) {
+        throw new ContentValidationError(
+          file,
+          `${tField}.variant`,
+          `Unsupported tree variant "${variant}".`
+        );
+      }
+
+      const x = assertFiniteNumber(file, `${tField}.x`, tObj.x);
+      const y = assertFiniteNumber(file, `${tField}.y`, tObj.y);
+      const trunkRadius = assertFiniteNumber(file, `${tField}.trunkRadius`, tObj.trunkRadius);
+      const canopyRadius = assertFiniteNumber(file, `${tField}.canopyRadius`, tObj.canopyRadius);
+      if (trunkRadius <= 4) {
+        throw new ContentValidationError(
+          file,
+          `${tField}.trunkRadius`,
+          'Tree trunkRadius must be greater than 4.'
+        );
+      }
+      if (canopyRadius < trunkRadius) {
+        throw new ContentValidationError(
+          file,
+          `${tField}.canopyRadius`,
+          'Tree canopyRadius must be >= trunkRadius.'
+        );
+      }
+      const seed = assertFiniteNumber(file, `${tField}.seed`, tObj.seed);
+      const rotation = assertFiniteNumber(file, `${tField}.rotation`, tObj.rotation);
+
+      return {
+        id: tId,
+        variant,
+        x,
+        y,
+        trunkRadius,
+        canopyRadius,
+        seed,
+        rotation,
+      };
+    });
+
     return {
       id,
       name: assertLocalizedText(file, `zones[${idx}].name`, obj.name),
@@ -1278,6 +1361,7 @@ export function validateZonesCatalog(
       playerCollisionRadius,
       palette,
       obstacles,
+      trees,
     };
   });
 

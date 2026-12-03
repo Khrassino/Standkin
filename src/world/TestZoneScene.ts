@@ -6,12 +6,24 @@ import {
   renderTorsoAndHandsLayer,
   resolveSkinPalette,
 } from '../game/characterRenderer';
-import { AppearanceDataCatalog, ZoneDef } from '../game/dataValidator';
+import {
+  renderPineCanopy,
+  renderTreeGroundShadow,
+  renderWoodTrunk,
+} from '../game/treeRenderer';
+import { AppearanceDataCatalog, ZoneDef, ZoneTreeDef } from '../game/dataValidator';
 import { GameEventBus, WorldStateUpdatedEvent } from '../game/events';
 
 const TORSO_TEX_KEY = 'strandkin-player-torso';
 const HEAD_TEX_KEY = 'strandkin-player-head';
 const WORLD_SPRITE_SCALE = 0.56;
+const TREE_BAKE_SCALE = 2;
+
+interface RenderedTreeVisual {
+  def: ZoneTreeDef;
+  canopySprite: Phaser.GameObjects.Image;
+  alpha: number;
+}
 
 export interface TestZoneSceneConfig {
   bus: GameEventBus;
@@ -31,6 +43,7 @@ export class TestZoneScene extends Phaser.Scene {
   private headSprite!: Phaser.GameObjects.Image;
   private shadowEllipse!: Phaser.GameObjects.Ellipse;
   private cameraTarget!: Phaser.GameObjects.Rectangle;
+  private treeVisuals: RenderedTreeVisual[] = [];
 
   private keys!: {
     W: Phaser.Input.Keyboard.Key;
@@ -103,6 +116,105 @@ export class TestZoneScene extends Phaser.Scene {
     }
   }
 
+  private buildTreeLayers(): void {
+    this.treeVisuals = [];
+    for (const tree of this.cfg.zone.trees) {
+      const shadowKey = `strandkin-tree-shadow-${tree.id}`;
+      const trunkKey = `strandkin-tree-trunk-${tree.id}`;
+      const canopyKey = `strandkin-tree-canopy-${tree.id}`;
+
+      if (this.textures.exists(shadowKey)) this.textures.remove(shadowKey);
+      if (this.textures.exists(trunkKey)) this.textures.remove(trunkKey);
+      if (this.textures.exists(canopyKey)) this.textures.remove(canopyKey);
+
+      const shadowLogicalSize = Math.ceil(tree.canopyRadius * 2.6);
+      const shadowTex = this.textures.createCanvas(
+        shadowKey,
+        shadowLogicalSize * TREE_BAKE_SCALE,
+        shadowLogicalSize * TREE_BAKE_SCALE
+      );
+      if (shadowTex) {
+        const ctx = shadowTex.context;
+        ctx.clearRect(
+          0,
+          0,
+          shadowLogicalSize * TREE_BAKE_SCALE,
+          shadowLogicalSize * TREE_BAKE_SCALE
+        );
+        ctx.save();
+        ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
+        ctx.translate(shadowLogicalSize / 2, shadowLogicalSize / 2);
+        renderTreeGroundShadow(ctx, tree.canopyRadius);
+        ctx.restore();
+        shadowTex.refresh();
+      }
+      this.add
+        .image(tree.x - 6, tree.y + 8, shadowKey)
+        .setScale(1 / TREE_BAKE_SCALE)
+        .setDepth(4);
+
+      const trunkLogicalSize = Math.ceil(tree.trunkRadius * 3.4);
+      const trunkTex = this.textures.createCanvas(
+        trunkKey,
+        trunkLogicalSize * TREE_BAKE_SCALE,
+        trunkLogicalSize * TREE_BAKE_SCALE
+      );
+      if (trunkTex) {
+        const ctx = trunkTex.context;
+        ctx.clearRect(
+          0,
+          0,
+          trunkLogicalSize * TREE_BAKE_SCALE,
+          trunkLogicalSize * TREE_BAKE_SCALE
+        );
+        ctx.save();
+        ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
+        ctx.translate(trunkLogicalSize / 2, trunkLogicalSize / 2);
+        renderWoodTrunk(ctx, tree.trunkRadius, tree.seed);
+        ctx.restore();
+        trunkTex.refresh();
+      }
+      this.add
+        .image(tree.x, tree.y, trunkKey)
+        .setScale(1 / TREE_BAKE_SCALE)
+        .setDepth(5);
+
+      const canopyLogicalSize = Math.ceil(tree.canopyRadius * 2.45);
+      const canopyTex = this.textures.createCanvas(
+        canopyKey,
+        canopyLogicalSize * TREE_BAKE_SCALE,
+        canopyLogicalSize * TREE_BAKE_SCALE
+      );
+      if (canopyTex) {
+        const ctx = canopyTex.context;
+        ctx.clearRect(
+          0,
+          0,
+          canopyLogicalSize * TREE_BAKE_SCALE,
+          canopyLogicalSize * TREE_BAKE_SCALE
+        );
+        ctx.save();
+        ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
+        ctx.translate(canopyLogicalSize / 2, canopyLogicalSize / 2);
+        renderPineCanopy(ctx, tree.canopyRadius, tree.variant, tree.seed);
+        ctx.restore();
+        canopyTex.refresh();
+      }
+
+      const canopySprite = this.add
+        .image(tree.x, tree.y, canopyKey)
+        .setScale(1 / TREE_BAKE_SCALE)
+        .setRotation(tree.rotation)
+        .setDepth(30);
+
+      this.treeVisuals.push({
+        def: tree,
+        canopySprite,
+        alpha: 1,
+      });
+    }
+  }
+
   private buildZoneGraphics(): void {
     const { zone } = this.cfg;
     const g = this.add.graphics();
@@ -149,19 +261,22 @@ export class TestZoneScene extends Phaser.Scene {
 
     this.input.setDefaultCursor('crosshair');
     this.buildZoneGraphics();
+    this.buildTreeLayers();
     this.bakeCharacterTextures();
 
     const dims = computeBodyDimensions(this.cfg.profile.body);
     const groundRadius =
       Math.max(dims.shadowRadiusX, dims.shadowRadiusY) * WORLD_SPRITE_SCALE * 2;
-    this.shadowEllipse = this.add.ellipse(
-      this.currentX,
-      this.currentY + 3,
-      groundRadius,
-      groundRadius,
-      0x000000,
-      0.28
-    );
+    this.shadowEllipse = this.add
+      .ellipse(
+        this.currentX,
+        this.currentY + 3,
+        groundRadius,
+        groundRadius,
+        0x000000,
+        0.28
+      )
+      .setDepth(9);
 
     this.torsoSprite = this.add
       .image(this.currentX, this.currentY, TORSO_TEX_KEY)
@@ -203,6 +318,7 @@ export class TestZoneScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.unsubState?.();
       this.unsubState = null;
+      this.treeVisuals = [];
     });
   }
 
@@ -219,6 +335,19 @@ export class TestZoneScene extends Phaser.Scene {
     const headX = this.currentX - Math.sin(bodyRot) * neckOffset;
     const headY = this.currentY + Math.cos(bodyRot) * neckOffset;
     this.headSprite.setPosition(headX, headY).setRotation(headRot);
+
+    const canopyTriggerPad = this.cfg.zone.playerCollisionRadius * 0.7;
+    const fadeBlend = Math.min(1, dt * 10);
+    for (const treeVisual of this.treeVisuals) {
+      const dist = Math.hypot(
+        this.currentX - treeVisual.def.x,
+        this.currentY - treeVisual.def.y
+      );
+      const isUnderCanopy = dist < treeVisual.def.canopyRadius + canopyTriggerPad;
+      const targetAlpha = isUnderCanopy ? 0.34 : 1;
+      treeVisual.alpha += (targetAlpha - treeVisual.alpha) * fadeBlend;
+      treeVisual.canopySprite.setAlpha(treeVisual.alpha);
+    }
 
     this.cameraTarget.setPosition(this.currentX, this.currentY);
   }

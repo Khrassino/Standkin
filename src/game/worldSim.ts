@@ -148,6 +148,19 @@ export class WorldSimulation {
       nextY = resolved.y;
     }
 
+    for (const tree of this.zone.trees) {
+      const resolved = resolveCircleVsCircle(
+        nextX,
+        nextY,
+        r,
+        tree.x,
+        tree.y,
+        tree.trunkRadius
+      );
+      nextX = resolved.x;
+      nextY = resolved.y;
+    }
+
     nextX = Math.max(r, Math.min(this.zone.width - r, nextX));
     nextY = Math.max(r, Math.min(this.zone.height - r, nextY));
 

@@ -39,7 +39,7 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 - `data/presets.json`
   - Os 6 presets de identidade (`entusiasta`, `jornalista`, `militar`, `engenheiro`, `pesquisador`, `cacador`), cada um com história detalhada (`story`), objetivo inicial (`objective`), `flags` base e `extraConfig` (configurações extras específicas de cada identidade com `originLabel`, `summary` e `options[]` com flags próprias).
 - `data/zones.json`
-  - Definição das zonas jogáveis (iniciando com `test_zone`): dimensões do mundo, ponto de nascimento (`spawn`), paleta visual de terreno e obstáculos/marcos de colisão.
+  - Definição das zonas jogáveis (iniciando com `test_zone`): dimensões do mundo, ponto de nascimento (`spawn`), paleta visual de terreno, obstáculos/marcos de colisão e árvores (`trees[]` com variante de conífera, `trunkRadius`, `canopyRadius`, `seed` e `rotation`).
 - `src/data/difficulties.ts` & `src/data/rules.ts`
   - Definições existentes de presets de dificuldade (`normal`, `punitivo`, `severo`) e regras adicionais (`Morte`, `Itens ao morrer`, `Salvamento`).
 
@@ -56,8 +56,10 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
   - Estado completo do personagem (`CharacterProfile`), interpolação contínua de tom de pele (`interpolateSkinTonePalette`), cálculo de custo de vestimenta inicial (`getClothingPointCost`) + balanço total (`computeTotalPointBalance`) e bloqueio por opostos simétricos (`getConflictingSelectedTraits`, `toggleTraitSelection`, `toggleProfileTraitWithFlags`), composição dinâmica de flags (`buildCharacterFlags`) e troca segura de preset (`switchCharacterPresetFlagsOnly`).
 - `src/game/characterRenderer.ts`
   - Renderizador Canvas 2D top-down compartilhado (`renderTopDownBody`, `renderTorsoAndHandsLayer`, `renderHeadLayer`) desenhando exclusivamente a anatomia limpa + tom de pele e rotação independente da cabeça (sem desenhar cabelos, pelos faciais, roupas ou acessórios esteticamente por enquanto).
+- `src/game/treeRenderer.ts`
+  - Renderizador Canvas 2D procedural para coníferas top-down (`renderTreeGroundShadow`, `renderWoodTrunk`, `renderPineCanopy`) com 5 paletas/texturas de copa (`forest_pine`, `olive_pine`, `spruce_teal`, `sage_conifer`, `emerald_pine`), contorno em tinta escura, acículos radiais e troncos redondos de madeira proporcionais com casca, raízes e anéis de crescimento.
 - `src/game/worldSim.ts`
-  - Simulação pura da zona de testes (`WorldSimulation` + ponte de eventos `createWorldSystemsBridge`): movimento WASD independente de framerate (`dt` limitado), colisão circular contra limites da zona e obstáculos definidos em `zones.json`, e cálculo do ângulo da cabeça em direção ao cursor.
+  - Simulação pura da zona de testes (`WorldSimulation` + ponte de eventos `createWorldSystemsBridge`): movimento WASD independente de framerate (`dt` limitado), colisão circular contra limites da zona, obstáculos e exclusivamente o `trunkRadius` das árvores em `zones.json` (permitindo andar sob copas largas), e cálculo do ângulo da cabeça em direção ao cursor.
 - `src/game/saves.ts`
   - Persistência em 3 slots no `localStorage` (`strandkin_saves_v1`), armazenando metadados do slot + `GameRunSave` (`version: 2`, personagem completo, aparência, traços, antecedente/flags, objetivo, dificuldade, regras, zona e posição/ângulo), além de `switchSavePresetFlagsOnly`.
 - `src/game/settings.ts` & `src/game/audio.ts`
@@ -65,7 +67,7 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 
 ### 2.3 Camada de Mundo Phaser 4 (`src/world/`)
 - `src/world/TestZoneScene.ts`
-  - Cena `Phaser.Scene` que desenha o terreno e obstáculos a partir de `zones.json`, gera as texturas `strandkin-player-torso` e `strandkin-player-head` via `Phaser.Textures.CanvasTexture` usando exatamente `renderTorsoAndHandsLayer` e `renderHeadLayer`, lê WASD + posição do ponteiro no mundo, publica `world:input` e atualiza sprites e câmera conforme `world:stateUpdated`.
+  - Cena `Phaser.Scene` que desenha terreno, obstáculos e árvores em camadas a partir de `zones.json` (sombra da copa em `depth 4`, tronco redondo de madeira em `depth 5`, jogador em `depth 9/10/20` e copa de pinheiro em `depth 30` com fade suave de transparência ao caminhar sob a copa), lê WASD + ponteiro, publica `world:input` e atualiza sprites e câmera conforme `world:stateUpdated`.
 - `src/world/PhaserWorldController.ts`
   - `mountPhaserWorld`: instancia `Phaser.Game` (`Phaser.CANVAS`), conecta `createWorldSystemsBridge` ao `GameEventBus` e realiza limpeza ao sair do mundo.
 
@@ -228,6 +230,9 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
       "palette": { "ground": "#151719", "grid": "#202427", "border": "#3A3F45" },
       "obstacles": [
         { "id": "crate_01", "kind": "rect", "x": 620, "y": 460, "width": 72, "height": 54, "color": "#26282B", "stroke": "#101113" }
+      ],
+      "trees": [
+        { "id": "pine_east_large", "variant": "forest_pine", "x": 965, "y": 650, "trunkRadius": 27, "canopyRadius": 94, "seed": 1041, "rotation": 0.25 }
       ]
     }
   ]

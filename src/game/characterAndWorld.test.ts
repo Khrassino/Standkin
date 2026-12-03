@@ -100,7 +100,14 @@ test('loads and validates all 4 JSON content files from data/', async () => {
   );
 
   // Zones checks
-  assert.ok(registry.zones.zones.some((z) => z.id === 'test_zone'));
+  const testZone = registry.zones.zones.find((z) => z.id === 'test_zone');
+  assert.ok(testZone);
+  assert.ok(testZone.trees.length >= 10);
+  const variantsPresent = new Set(testZone.trees.map((t) => t.variant));
+  assert.equal(variantsPresent.size, 5);
+  const trunkRadii = testZone.trees.map((t) => t.trunkRadius);
+  assert.ok(Math.min(...trunkRadii) <= 14);
+  assert.ok(Math.max(...trunkRadii) >= 28);
 });
 
 test('invalid JSON syntax and invalid fields report exact file and field names', async () => {
@@ -160,6 +167,26 @@ test('invalid JSON syntax and invalid fields report exact file and field names',
       err instanceof ContentValidationError &&
       err.file === 'data/zones.json' &&
       err.field === 'zones[0].spawn.x'
+  );
+
+  const badTreeZonesJson = JSON.parse(await fsTextFetcher(DATA_FILE_PATHS.zones));
+  badTreeZonesJson.zones[0].trees[0].canopyRadius = 10;
+  assert.throws(
+    () => validateZonesCatalog(badTreeZonesJson, DATA_FILE_PATHS.zones),
+    (err: unknown) =>
+      err instanceof ContentValidationError &&
+      err.file === 'data/zones.json' &&
+      err.field === 'zones[0].trees[0].canopyRadius'
+  );
+
+  const dupTreeZonesJson = JSON.parse(await fsTextFetcher(DATA_FILE_PATHS.zones));
+  dupTreeZonesJson.zones[0].trees[1].id = dupTreeZonesJson.zones[0].trees[0].id;
+  assert.throws(
+    () => validateZonesCatalog(dupTreeZonesJson, DATA_FILE_PATHS.zones),
+    (err: unknown) =>
+      err instanceof ContentValidationError &&
+      err.file === 'data/zones.json' &&
+      err.field === 'zones[0].trees[1].id'
   );
 
   const bus = new GameEventBus();
@@ -399,4 +426,38 @@ test('pure world simulation handles WASD, collisions, head aiming, and EventBus 
   assert.equal(bridge.getRunSave().world.x, latestStateX);
 
   bridge.dispose();
+});
+
+test('large pine trees collide strictly with trunkRadius so player walks under wide canopies', async () => {
+  const registry = await loadAndValidateContent(fsTextFetcher);
+  const zone = registry.zones.zones[0];
+  const largeTree = zone.trees.find((t) => t.id === 'pine_east_large');
+  assert.ok(largeTree);
+  assert.equal(largeTree.trunkRadius, 27);
+  assert.equal(largeTree.canopyRadius, 94);
+
+  // Start directly west of the large tree, just outside its canopy edge
+  const sim = new WorldSimulation(zone, {
+    x: largeTree.x - largeTree.canopyRadius - 25,
+    y: largeTree.y,
+    facingAngle: 0,
+  });
+
+  // Walk east right into the tree for 2 seconds
+  let latest = sim.getState();
+  for (let i = 0; i < 40; i++) {
+    latest = sim.step({
+      moveX: 1,
+      moveY: 0,
+      aimWorldX: largeTree.x,
+      aimWorldY: largeTree.y,
+      dt: 0.05,
+    });
+  }
+
+  const distToTreeCenter = Math.hypot(largeTree.x - latest.x, largeTree.y - latest.y);
+  const expectedTrunkClearance = zone.playerCollisionRadius + largeTree.trunkRadius;
+  // Must have entered well under the 94px canopy and stopped cleanly on the 27px trunk
+  assert.ok(distToTreeCenter < largeTree.canopyRadius - 25);
+  assert.ok(Math.abs(distToTreeCenter - expectedTrunkClearance) < 0.01);
 });

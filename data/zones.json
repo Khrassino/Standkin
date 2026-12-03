@@ -105,6 +105,118 @@
           "color": "#2D2722",
           "stroke": "#0C0D0F"
         }
+      ],
+      "trees": [
+        {
+          "id": "pine_east_large",
+          "variant": "forest_pine",
+          "x": 965,
+          "y": 650,
+          "trunkRadius": 27,
+          "canopyRadius": 94,
+          "seed": 1041,
+          "rotation": 0.25
+        },
+        {
+          "id": "pine_west_medium",
+          "variant": "olive_pine",
+          "x": 520,
+          "y": 640,
+          "trunkRadius": 19,
+          "canopyRadius": 66,
+          "seed": 2087,
+          "rotation": -0.4
+        },
+        {
+          "id": "pine_northwest_large",
+          "variant": "spruce_teal",
+          "x": 430,
+          "y": 330,
+          "trunkRadius": 29,
+          "canopyRadius": 98,
+          "seed": 3193,
+          "rotation": 1.1
+        },
+        {
+          "id": "pine_north_young",
+          "variant": "sage_conifer",
+          "x": 790,
+          "y": 280,
+          "trunkRadius": 13,
+          "canopyRadius": 44,
+          "seed": 4421,
+          "rotation": 0.65
+        },
+        {
+          "id": "pine_northeast_medium",
+          "variant": "emerald_pine",
+          "x": 1150,
+          "y": 350,
+          "trunkRadius": 20,
+          "canopyRadius": 68,
+          "seed": 5509,
+          "rotation": -1.25
+        },
+        {
+          "id": "pine_southeast_giant",
+          "variant": "olive_pine",
+          "x": 1190,
+          "y": 820,
+          "trunkRadius": 31,
+          "canopyRadius": 102,
+          "seed": 6637,
+          "rotation": 2.15
+        },
+        {
+          "id": "pine_south_medium",
+          "variant": "forest_pine",
+          "x": 850,
+          "y": 860,
+          "trunkRadius": 18,
+          "canopyRadius": 62,
+          "seed": 7719,
+          "rotation": -0.85
+        },
+        {
+          "id": "pine_southwest_large",
+          "variant": "emerald_pine",
+          "x": 450,
+          "y": 890,
+          "trunkRadius": 25,
+          "canopyRadius": 88,
+          "seed": 8831,
+          "rotation": 1.7
+        },
+        {
+          "id": "pine_far_east_young",
+          "variant": "spruce_teal",
+          "x": 1310,
+          "y": 550,
+          "trunkRadius": 12,
+          "canopyRadius": 40,
+          "seed": 9157,
+          "rotation": 0.9
+        },
+        {
+          "id": "pine_clearing_edge_young",
+          "variant": "sage_conifer",
+          "x": 665,
+          "y": 520,
+          "trunkRadius": 14,
+          "canopyRadius": 48,
+          "seed": 9823,
+          "rotation": -0.15
+        },
+        {
+          "id": "pine_deep_north_large",
+          "variant": "forest_pine",
+          "x": 1010,
+          "y": 210,
+          "trunkRadius": 26,
+          "canopyRadius": 90,
+          "seed": 1123,
+          "rotation": 2.6
+        }
       ]
     }
   ]
