@@ -218,14 +218,9 @@ export default function App() {
             <DifficultyPanel
               texts={texts}
               selectedDifficulty={selectedDifficulty}
-              emblemStyle={settings.emblemStyle}
               rules={rules}
               confirmedReady={false}
               onSelectDifficulty={handleSelectDifficulty}
-              onSelectEmblemStyle={(style) => {
-                playMenuTone('select', settings);
-                handleUpdateSettings({ ...settings, emblemStyle: style });
-              }}
               onProceedToRules={() => {
                 playMenuTone('confirm', settings);
                 setNewGameStep('rules');

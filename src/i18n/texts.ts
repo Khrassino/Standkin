@@ -39,12 +39,6 @@ export interface LocaleTexts {
     footnote: string;
     continueToRules: string;
     continueDirect: string;
-    emblemLabel: string;
-    emblemStyles: {
-      ring: string;
-      skull: string;
-      wild: string;
-    };
     readyKicker: string;
     readyLabel: string;
     readyNextStage: string;
@@ -191,12 +185,6 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       footnote: 'O tratamento específico é necessário em todos os níveis de dificuldade.',
       continueToRules: 'Regras Adicionais',
       continueDirect: 'Continuar',
-      emblemLabel: 'Emblema',
-      emblemStyles: {
-        ring: 'I · Anel',
-        skull: 'II · Crânio',
-        wild: 'III · Garras',
-      },
       readyKicker: 'Novo Jogo · Preparação',
       readyLabel: 'Dificuldade',
       readyNextStage:
@@ -439,12 +427,6 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       footnote: 'Specific treatment is required at all difficulty levels.',
       continueToRules: 'Additional Rules',
       continueDirect: 'Continue',
-      emblemLabel: 'Emblem',
-      emblemStyles: {
-        ring: 'I · Ring',
-        skull: 'II · Skull',
-        wild: 'III · Claws',
-      },
       readyKicker: 'New Game · Preparation',
       readyLabel: 'Difficulty',
       readyNextStage:

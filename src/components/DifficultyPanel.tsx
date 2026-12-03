@@ -7,7 +7,7 @@ import {
 } from '../data/difficulties';
 import { getIrreversibleSelectedRules, isCustomRules } from '../data/rules';
 import { LocaleTexts } from '../i18n/texts';
-import { DifficultyEmblemStyle, DifficultyIcon } from './DifficultyIcon';
+import { DifficultyIcon } from './DifficultyIcon';
 import { IrreversibleConfirmCard } from './IrreversibleConfirmCard';
 
 type TableRowKey = 'supplies' | 'threats' | 'health' | 'mental' | 'events';
@@ -15,11 +15,9 @@ type TableRowKey = 'supplies' | 'threats' | 'health' | 'mental' | 'events';
 interface DifficultyPanelProps {
   texts: LocaleTexts;
   selectedDifficulty: DifficultyId;
-  emblemStyle: DifficultyEmblemStyle;
   rules: AdditionalRulesState;
   confirmedReady: boolean;
   onSelectDifficulty: (id: DifficultyId) => void;
-  onSelectEmblemStyle: (style: DifficultyEmblemStyle) => void;
   onProceedToRules: () => void;
   onContinueDirect: () => void;
   onEditSetup: () => void;
@@ -31,11 +29,9 @@ const HOVER_DELAY_MS = 650;
 export function DifficultyPanel({
   texts,
   selectedDifficulty,
-  emblemStyle,
   rules,
   confirmedReady,
   onSelectDifficulty,
-  onSelectEmblemStyle,
   onProceedToRules,
   onContinueDirect,
   onEditSetup,
@@ -114,7 +110,6 @@ export function DifficultyPanel({
           <DifficultyIcon
             difficulty={selectedDifficulty}
             selected
-            emblemStyle={emblemStyle}
             className="h-14 w-14"
           />
           <div>
@@ -282,7 +277,6 @@ export function DifficultyPanel({
               <DifficultyIcon
                 difficulty={preset.id}
                 selected={isSelected}
-                emblemStyle={emblemStyle}
                 className="h-9 w-9 sm:h-10 sm:w-10 group-hover:opacity-65"
               />
             </button>
@@ -290,42 +284,8 @@ export function DifficultyPanel({
         })}
       </div>
 
-      {/* Compact Emblem Switcher between the two user sketches */}
-      <div className="mt-2.5 flex items-center justify-end gap-2.5">
-        <span className="text-[11px] uppercase tracking-[0.14em] text-[#8E9196]">
-          {t.emblemLabel}
-        </span>
-        <div
-          role="radiogroup"
-          aria-label={t.emblemLabel}
-          className="flex border border-white/12 divide-x divide-white/12"
-        >
-          {(['ring', 'skull', 'wild'] as const).map((style) => {
-            const active = emblemStyle === style;
-            return (
-              <button
-                key={style}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => onSelectEmblemStyle(style)}
-                className={`px-2.5 py-1 text-[11px] uppercase tracking-[0.12em] transition-colors duration-150 cursor-pointer whitespace-nowrap ${
-                  active
-                    ? isSevero
-                      ? 'bg-[#9E2A20]/25 text-[#F4E6E4]'
-                      : 'bg-white/[0.08] text-[#F1EDE4]'
-                    : 'text-[#8E9196] hover:text-[#D6D2C9]'
-                }`}
-              >
-                {t.emblemStyles[style]}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
       {/* Standardized Fixed-Height Description Block + Centered Icon */}
-      <div className="mt-3.5 border-t border-white/10 pt-5">
+      <div className="mt-5 border-t border-white/10 pt-5">
         <div
           data-testid="difficulty-description-box"
           className="flex items-center gap-5 min-h-[6.5rem] sm:min-h-[5.25rem]"
@@ -334,7 +294,6 @@ export function DifficultyPanel({
             <DifficultyIcon
               difficulty={selectedDifficulty}
               selected
-              emblemStyle={emblemStyle}
               className="h-14 w-14"
             />
           </div>

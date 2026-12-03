@@ -119,13 +119,11 @@ test('settings clamp values, persist language, and round-trip cleanly through st
 
   const sanitized = sanitizeSettings({
     language: 'en',
-    emblemStyle: 'wild',
     masterVolume: 200,
     filmGrain: false,
     mouseSensitivity: 1.34,
   });
   assert.equal(sanitized.language, 'en');
-  assert.equal(sanitized.emblemStyle, 'wild');
   assert.equal(sanitized.masterVolume, 100);
   assert.equal(sanitized.filmGrain, false);
   assert.equal(sanitized.mouseSensitivity, 1.3);

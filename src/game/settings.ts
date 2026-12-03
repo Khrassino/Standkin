@@ -1,9 +1,7 @@
-import { DifficultyEmblemStyle } from '../components/DifficultyIcon';
 import { LocaleId } from '../i18n/texts';
 
 export interface GameSettings {
   language: LocaleId;
-  emblemStyle: DifficultyEmblemStyle;
   masterVolume: number;
   ambientVolume: number;
   sfxVolume: number;
@@ -18,7 +16,6 @@ export const SETTINGS_STORAGE_KEY = 'strandkin_settings_v1';
 
 export const DEFAULT_SETTINGS: GameSettings = {
   language: 'pt-BR',
-  emblemStyle: 'skull',
   masterVolume: 75,
   ambientVolume: 65,
   sfxVolume: 80,
@@ -31,10 +28,6 @@ export const DEFAULT_SETTINGS: GameSettings = {
 
 export function isValidLocale(value: unknown): value is LocaleId {
   return value === 'pt-BR' || value === 'en';
-}
-
-export function isValidEmblemStyle(value: unknown): value is DifficultyEmblemStyle {
-  return value === 'skull' || value === 'ring' || value === 'wild';
 }
 
 export function clampVolume(value: number): number {
@@ -55,9 +48,6 @@ export function sanitizeSettings(raw: Partial<GameSettings> | null | undefined):
 
   return {
     language: isValidLocale(raw.language) ? raw.language : DEFAULT_SETTINGS.language,
-    emblemStyle: isValidEmblemStyle(raw.emblemStyle)
-      ? raw.emblemStyle
-      : DEFAULT_SETTINGS.emblemStyle,
     masterVolume:
       typeof raw.masterVolume === 'number'
         ? clampVolume(raw.masterVolume)
