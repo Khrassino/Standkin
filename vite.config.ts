@@ -9,12 +9,32 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Serves /data/*.json from root data/ directory in dev and copies data/
+      // into dist/data/ during production builds so runtime JSON loading works everywhere.
       {
-        name: 'copy-unbundled-src-assets',
-        apply: 'build',
+        name: 'serve-and-copy-root-data',
+        configureServer(server) {
+          const dataRoot = path.resolve(__dirname, 'data');
+          server.middlewares.use('/data', (req, res, next) => {
+            const urlPath = (req.url || '/').split('?')[0];
+            const safeRelative = path.normalize(urlPath).replace(/^(\.\.(\/|\\|$))+/, '').replace(/^\/+/, '');
+            if (!safeRelative || !safeRelative.endsWith('.json')) {
+              next();
+              return;
+            }
+            const filePath = path.resolve(dataRoot, safeRelative);
+            if (!filePath.startsWith(dataRoot + path.sep) || !fs.existsSync(filePath)) {
+              res.statusCode = 404;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ error: `Missing data file: data/${safeRelative}` }));
+              return;
+            }
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-store');
+            fs.createReadStream(filePath).pipe(res);
+          });
+        },
         closeBundle(error?: Error): void {
           if (error) {
             return;
@@ -24,6 +44,11 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+          const srcData = path.resolve(__dirname, 'data');
+          const distData = path.resolve(distDir, 'data');
+          if (fs.existsSync(distDir) && fs.existsSync(srcData)) {
+            fs.cpSync(srcData, distData, {recursive: true, force: true});
           }
         },
       },

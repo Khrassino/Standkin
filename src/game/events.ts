@@ -1,0 +1,86 @@
+import {
+  ContentRegistry,
+  ContentValidationErrorPayload,
+  PresetFlagValue,
+} from './dataValidator';
+import type { CharacterProfile } from './characterProfile';
+import type { GameRunSave, SaveSlotRecord } from './saves';
+
+export interface WorldInputEvent {
+  moveX: number;
+  moveY: number;
+  aimWorldX: number;
+  aimWorldY: number;
+  dt: number;
+}
+
+export interface WorldStateUpdatedEvent {
+  zoneId: string;
+  x: number;
+  y: number;
+  facingAngle: number;
+  moving: boolean;
+}
+
+export interface GameEventMap {
+  'content:loaded': { registry: ContentRegistry };
+  'content:error': ContentValidationErrorPayload;
+  'character:updated': { profile: CharacterProfile };
+  'world:enterRequested': { runSave: GameRunSave; activeSlotIndex: number | null };
+  'world:input': WorldInputEvent;
+  'world:stateUpdated': WorldStateUpdatedEvent;
+  'save:requested': { slotIndex: number };
+  'save:completed': {
+    slotIndex: number;
+    slots: SaveSlotRecord[];
+    updatedAtIso: string;
+    runSave: GameRunSave;
+  };
+  'preset:switchRequested': { presetId: string };
+  'preset:switched': {
+    presetId: string;
+    flags: Record<string, PresetFlagValue>;
+    runSave: GameRunSave;
+  };
+  'world:exitToMenu': Record<string, never>;
+}
+
+export type GameEventName = keyof GameEventMap;
+export type GameEventHandler<K extends GameEventName> = (payload: GameEventMap[K]) => void;
+
+export class GameEventBus {
+  private listeners = new Map<GameEventName, Set<GameEventHandler<never>>>();
+
+  on<K extends GameEventName>(event: K, handler: GameEventHandler<K>): () => void {
+    let set = this.listeners.get(event);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(event, set);
+    }
+    set.add(handler as GameEventHandler<never>);
+    return () => this.off(event, handler);
+  }
+
+  off<K extends GameEventName>(event: K, handler: GameEventHandler<K>): void {
+    const set = this.listeners.get(event);
+    if (!set) return;
+    set.delete(handler as GameEventHandler<never>);
+    if (set.size === 0) {
+      this.listeners.delete(event);
+    }
+  }
+
+  emit<K extends GameEventName>(event: K, payload: GameEventMap[K]): void {
+    const set = this.listeners.get(event);
+    if (!set) return;
+    for (const listener of Array.from(set)) {
+      (listener as GameEventHandler<K>)(payload);
+    }
+  }
+
+  clear(): void {
+    this.listeners.clear();
+  }
+}
+
+export const gameEventBus = new GameEventBus();

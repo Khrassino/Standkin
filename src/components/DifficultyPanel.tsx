@@ -180,34 +180,41 @@ export function DifficultyPanel({
     key: TableRowKey;
     label: string;
     value: string;
+    metric: string;
+    alert?: string;
     tabular?: boolean;
   }> = [
     {
       key: 'supplies',
       label: t.rows.supplies,
       value: activePresetText.tableValues.supplies,
-      tabular: true,
+      metric: activePresetText.tableMetrics.supplies,
     },
     {
       key: 'threats',
       label: t.rows.threats,
       value: activePresetText.tableValues.threats,
-      tabular: true,
+      metric: activePresetText.tableMetrics.threats,
     },
     {
       key: 'health',
       label: t.rows.health,
       value: activePresetText.tableValues.health,
+      metric: activePresetText.tableMetrics.health,
+      alert: t.rowTooltipAlerts.health,
     },
     {
       key: 'mental',
       label: t.rows.mental,
       value: activePresetText.tableValues.sanity,
+      metric: activePresetText.tableMetrics.sanity,
     },
     {
       key: 'events',
       label: t.rows.events,
       value: activePresetText.tableValues.events,
+      metric: activePresetText.tableMetrics.events,
+      alert: t.rowTooltipAlerts.events,
     },
   ];
 
@@ -339,18 +346,21 @@ export function DifficultyPanel({
                   <div
                     id={`tooltip-${row.key}`}
                     role="tooltip"
-                    className="pointer-events-none absolute left-0 right-0 bottom-full mb-1.5 z-30 border border-white/20 bg-[#0D0F12] px-3.5 py-2.5 text-xs leading-relaxed text-justify text-[#E6E2D8] shadow-lg"
+                    className="pointer-events-none absolute left-0 right-0 bottom-full mb-1.5 z-30 border border-white/20 bg-[#0D0F12] px-3.5 py-2.5 text-xs leading-relaxed text-[#E6E2D8] shadow-lg space-y-1.5"
                   >
-                    {tooltipText}
+                    <p>{tooltipText}</p>
+                    <p className="font-mono-tabular text-[11px] text-[#C8BFA8]">
+                      {t.tooltipMetricPrefix} ({activePresetText.name}): {row.metric}
+                    </p>
+                    {row.alert && (
+                      <p className="text-[11px] text-[#E0AE72]">{row.alert}</p>
+                    )}
                   </div>
                 )}
               </div>
             );
           })}
         </dl>
-
-        {/* Footnote on specific treatment required at all levels */}
-        <p className="mt-3 text-xs text-justify text-[#92959A]">{t.footnote}</p>
       </div>
 
       {/* Side-by-Side Actions: Regras Adicionais + Continuar */}

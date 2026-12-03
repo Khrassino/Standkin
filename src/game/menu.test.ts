@@ -36,8 +36,8 @@ test('difficulty data preserves numeric percentages, threat multipliers, wounds,
   const punitivo = getDifficultyData('punitivo');
   const severo = getDifficultyData('severo');
 
-  assert.equal(normal.supplyScarcityPercent, 100);
-  assert.equal(punitivo.supplyScarcityPercent, 60);
+  assert.equal(normal.supplyScarcityPercent, 80);
+  assert.equal(punitivo.supplyScarcityPercent, 50);
   assert.equal(severo.supplyScarcityPercent, 30);
 
   assert.equal(normal.threatAggressionMultiplier, 1.0);
@@ -90,7 +90,6 @@ test('bilingual texts exist cleanly in both pt-BR and en', () => {
   for (const locale of ['pt-BR', 'en'] as const) {
     const bundle = LOCALE_TEXTS[locale];
     assert.ok(bundle.menu.newGame.length > 0);
-    assert.ok(bundle.difficulty.footnote.length > 0);
     assert.ok(bundle.difficulty.continueDirect.length > 0);
     assert.ok(bundle.difficulty.rows.mental.length > 0);
     assert.ok(bundle.difficulty.rowTooltips.supplies.length > 0);
@@ -98,6 +97,12 @@ test('bilingual texts exist cleanly in both pt-BR and en', () => {
     assert.ok(bundle.difficulty.rowTooltips.health.length > 0);
     assert.ok(bundle.difficulty.rowTooltips.mental.length > 0);
     assert.ok(bundle.difficulty.rowTooltips.events.length > 0);
+    assert.ok(bundle.difficulty.rowTooltipAlerts.health.includes('(!)'));
+    assert.ok(bundle.difficulty.rowTooltipAlerts.events.includes('(!)'));
+    assert.ok(bundle.difficulty.presets.normal.tableMetrics.supplies.includes('80%'));
+    assert.ok(bundle.difficulty.presets.punitivo.tableMetrics.supplies.includes('50%'));
+    assert.ok(bundle.difficulty.presets.severo.tableMetrics.supplies.includes('30%'));
+    assert.ok(!bundle.difficulty.presets.normal.tableValues.supplies.includes('%'));
     assert.ok(bundle.difficulty.presets.normal.description.length > 0);
     assert.ok(bundle.difficulty.presets.punitivo.description.length > 0);
     assert.ok(bundle.difficulty.presets.severo.description.length > 0);
@@ -105,8 +110,7 @@ test('bilingual texts exist cleanly in both pt-BR and en', () => {
     assert.ok(bundle.rules.categories.death.options.permanent.label.length > 0);
     assert.ok(bundle.rules.categories.saving.options.auto_single.label.length > 0);
     assert.ok(bundle.character.sliders.shoulderSize.length > 0);
-    assert.ok(bundle.character.sliders.breastSize.length > 0);
-    assert.ok(bundle.character.sliders.chestSize.length > 0);
+    assert.equal(bundle.character.sliders.breastSize, bundle.character.sliders.chestSize);
     assert.ok(bundle.character.portraitFrameTitle.length > 0);
   }
 });

@@ -1,0 +1,121 @@
+import { useEffect, useRef, useState } from 'react';
+import { ContentRegistry } from '../game/dataValidator';
+import { GameEventBus, WorldStateUpdatedEvent } from '../game/events';
+import { GameRunSave, SaveSlotRecord } from '../game/saves';
+import { LocaleId, LocaleTexts } from '../i18n/texts';
+import { mountPhaserWorld, WorldControllerHandle } from '../world/PhaserWorldController';
+import { WorldHud } from './WorldHud';
+
+interface WorldViewportProps {
+  texts: LocaleTexts;
+  locale: LocaleId;
+  registry: ContentRegistry;
+  initialRunSave: GameRunSave;
+  initialSlotIndex: number | null;
+  saveSlots: SaveSlotRecord[];
+  showControlHints: boolean;
+  bus: GameEventBus;
+}
+
+export function WorldViewport({
+  texts,
+  locale,
+  registry,
+  initialRunSave,
+  initialSlotIndex,
+  saveSlots,
+  showControlHints,
+  bus,
+}: WorldViewportProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const controllerRef = useRef<WorldControllerHandle | null>(null);
+
+  const [runSave, setRunSave] = useState<GameRunSave>(initialRunSave);
+  const [activeSlotIndex, setActiveSlotIndex] = useState<number | null>(initialSlotIndex);
+  const [worldPosition, setWorldPosition] = useState<WorldStateUpdatedEvent>({
+    zoneId: initialRunSave.world.zoneId,
+    x: initialRunSave.world.x,
+    y: initialRunSave.world.y,
+    facingAngle: initialRunSave.world.facingAngle,
+    moving: false,
+  });
+  const [paused, setPaused] = useState(false);
+  const [savedFeedbackSlot, setSavedFeedbackSlot] = useState<number | null>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const controller = mountPhaserWorld(container, bus, initialRunSave, registry);
+    controllerRef.current = controller;
+
+    const unsubWorldState = bus.on('world:stateUpdated', (state) => {
+      setWorldPosition(state);
+    });
+
+    const unsubSaveCompleted = bus.on('save:completed', ({ slotIndex, runSave: saved }) => {
+      setActiveSlotIndex(slotIndex);
+      setRunSave(saved);
+      setSavedFeedbackSlot(slotIndex);
+    });
+
+    const unsubPresetSwitched = bus.on('preset:switched', ({ runSave: updated }) => {
+      setRunSave(updated);
+    });
+
+    return () => {
+      unsubWorldState();
+      unsubSaveCompleted();
+      unsubPresetSwitched();
+      controller.destroy();
+      controllerRef.current = null;
+    };
+  }, [bus, initialRunSave, registry]);
+
+  useEffect(() => {
+    controllerRef.current?.setInputEnabled(!paused);
+  }, [paused]);
+
+  useEffect(() => {
+    if (savedFeedbackSlot === null) return;
+    const timer = window.setTimeout(() => setSavedFeedbackSlot(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [savedFeedbackSlot]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setPaused((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  return (
+    <div
+      data-testid="world-viewport"
+      className="relative h-screen w-screen overflow-hidden bg-[#070809]"
+    >
+      <div
+        ref={containerRef}
+        className="h-full w-full cursor-crosshair [&>canvas]:cursor-crosshair"
+      />
+      <WorldHud
+        texts={texts}
+        locale={locale}
+        registry={registry}
+        runSave={runSave}
+        worldPosition={worldPosition}
+        saveSlots={saveSlots}
+        activeSlotIndex={activeSlotIndex}
+        paused={paused}
+        savedFeedbackSlot={savedFeedbackSlot}
+        showControlHints={showControlHints}
+        bus={bus}
+        onTogglePause={() => setPaused((prev) => !prev)}
+      />
+    </div>
+  );
+}

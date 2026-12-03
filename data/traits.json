@@ -1,0 +1,221 @@
+{
+  "initialPoints": 0,
+  "traits": [
+    {
+      "id": "resistente",
+      "category": "positive",
+      "points": -4,
+      "label": {
+        "pt-BR": "Resistente",
+        "en": "Resilient"
+      },
+      "description": {
+        "pt-BR": "Aguenta mais esforço contínuo e desgaste físico antes de cansar.",
+        "en": "Endures more continuous exertion and physical wear before tiring."
+      },
+      "opposites": ["fragil"],
+      "flags": {
+        "trait_resistente": true,
+        "odds_stamina_drain": 0.85
+      }
+    },
+    {
+      "id": "calmo",
+      "category": "positive",
+      "points": -3,
+      "label": {
+        "pt-BR": "Calmo",
+        "en": "Calm"
+      },
+      "description": {
+        "pt-BR": "Demora mais a perder a cabeça ou o controle sob pressão.",
+        "en": "Takes longer to lose composure or control under pressure."
+      },
+      "opposites": ["impulsivo", "ansioso"],
+      "flags": {
+        "trait_calmo": true,
+        "odds_stress_buildup": 0.85
+      }
+    },
+    {
+      "id": "observador",
+      "category": "positive",
+      "points": -3,
+      "label": {
+        "pt-BR": "Observador",
+        "en": "Observant"
+      },
+      "description": {
+        "pt-BR": "Nota mudanças e detalhes no ambiente com mais facilidade.",
+        "en": "Notices changes and subtle details in the surroundings more easily."
+      },
+      "opposites": ["distraido"],
+      "flags": {
+        "trait_observador": true,
+        "odds_detail_perception": 1.15
+      }
+    },
+    {
+      "id": "prudente",
+      "category": "positive",
+      "points": -2,
+      "label": {
+        "pt-BR": "Prudente",
+        "en": "Prudent"
+      },
+      "description": {
+        "pt-BR": "Tende a medir riscos antes de agir ou se expor.",
+        "en": "Tends to weigh risks before acting or exposing themselves."
+      },
+      "opposites": ["impulsivo"],
+      "flags": {
+        "trait_prudente": true,
+        "odds_risk_exposure": 0.9
+      }
+    },
+    {
+      "id": "sono_pesado",
+      "category": "positive",
+      "points": -2,
+      "label": {
+        "pt-BR": "Sono Pesado",
+        "en": "Heavy Sleeper"
+      },
+      "description": {
+        "pt-BR": "Dorme fundo e não desperta à toa, recuperando descanso com mais facilidade.",
+        "en": "Sleeps deeply without waking easily, recovering rest more reliably."
+      },
+      "opposites": ["sono_leve"],
+      "flags": {
+        "trait_sono_pesado": true,
+        "odds_sleep_recovery": 1.15
+      }
+    },
+    {
+      "id": "austero",
+      "category": "positive",
+      "points": -3,
+      "label": {
+        "pt-BR": "Austero",
+        "en": "Austere"
+      },
+      "description": {
+        "pt-BR": "Lida bem com privação, desconforto e falta de luxo sem perder o foco.",
+        "en": "Handles deprivation, discomfort, and lack of luxury without losing focus."
+      },
+      "opposites": ["exigente"],
+      "flags": {
+        "trait_austero": true,
+        "odds_discomfort_penalty": 0.85
+      }
+    },
+    {
+      "id": "fragil",
+      "category": "negative",
+      "points": 4,
+      "label": {
+        "pt-BR": "Frágil",
+        "en": "Fragile"
+      },
+      "description": {
+        "pt-BR": "Cansa mais rápido e sente o desgaste físico com mais peso.",
+        "en": "Tires faster and feels physical strain more heavily."
+      },
+      "opposites": ["resistente"],
+      "flags": {
+        "trait_fragil": true,
+        "odds_stamina_drain": 1.2
+      }
+    },
+    {
+      "id": "impulsivo",
+      "category": "negative",
+      "points": 3,
+      "label": {
+        "pt-BR": "Impulsivo",
+        "en": "Impulsive"
+      },
+      "description": {
+        "pt-BR": "Age rápido demais em momentos tensos, nem sempre pensando nas consequências.",
+        "en": "Acts too quickly in tense moments without always weighing consequences."
+      },
+      "opposites": ["calmo", "prudente"],
+      "flags": {
+        "trait_impulsivo": true,
+        "odds_risk_exposure": 1.15
+      }
+    },
+    {
+      "id": "distraido",
+      "category": "negative",
+      "points": 3,
+      "label": {
+        "pt-BR": "Distraído",
+        "en": "Absent-minded"
+      },
+      "description": {
+        "pt-BR": "Deixa passar detalhes do entorno com frequência.",
+        "en": "Frequently overlooks details in the immediate surroundings."
+      },
+      "opposites": ["observador"],
+      "flags": {
+        "trait_distraido": true,
+        "odds_detail_perception": 0.85
+      }
+    },
+    {
+      "id": "ansioso",
+      "category": "negative",
+      "points": 4,
+      "label": {
+        "pt-BR": "Ansioso",
+        "en": "Anxious"
+      },
+      "description": {
+        "pt-BR": "Acumula tensão e nervosismo com facilidade diante do incerto.",
+        "en": "Accumulates tension and nervousness easily when facing uncertainty."
+      },
+      "opposites": ["calmo"],
+      "flags": {
+        "trait_ansioso": true,
+        "odds_stress_buildup": 1.2
+      }
+    },
+    {
+      "id": "sono_leve",
+      "category": "negative",
+      "points": 2,
+      "label": {
+        "pt-BR": "Sono Leve",
+        "en": "Light Sleeper"
+      },
+      "description": {
+        "pt-BR": "Acorda fácil com barulhos ou incômodos e descansa de forma mais picada.",
+        "en": "Wakes easily at noises or discomfort and gets fragmented rest."
+      },
+      "opposites": ["sono_pesado"],
+      "flags": {
+        "trait_sono_leve": true,
+        "odds_sleep_recovery": 0.85
+      }
+    },
+    {
+      "id": "exigente",
+      "category": "negative",
+      "points": 2,
+      "label": {
+        "pt-BR": "Exigente",
+        "en": "Demanding"
+      },
+      "description": {
+        "pt-BR": "Tolera mal desconforto prolongado e condições precárias.",
+        "en": "Tolerates prolonged discomfort and harsh conditions poorly."
+      },
+      "opposites": ["austero"],
+      "flags": {
+        "trait_exigente": true,
+        "odds_discomfort_penalty": 1.15
+      }
+    }
+  ]
+}

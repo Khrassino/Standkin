@@ -1,0 +1,345 @@
+{
+  "defaultPresetId": "entusiasta",
+  "presets": [
+    {
+      "id": "entusiasta",
+      "label": {
+        "pt-BR": "Entusiasta",
+        "en": "Enthusiast"
+      },
+      "story": {
+        "pt-BR": "Visitante frequente de regiões isoladas e rotas fora do circuito comum, acostumado a lidar com terreno irregular, fadiga e falta de assistência. Não tem formação especializada pesada, mas compensa com persistência, observação prática e improviso com recursos limitados.",
+        "en": "Frequent visitor to isolated regions and off-circuit routes, accustomed to rough terrain, fatigue, and lack of assistance. Lacks heavy specialized training, but compensates with persistence, practical observation, and improvisation with limited resources."
+      },
+      "objective": {
+        "pt-BR": "Percorrer áreas pouco acessadas da ilha para investigar enigmas locais, passagens antigas e desafios físicos do terreno por iniciativa própria.",
+        "en": "Traverse little-accessed areas of the island to investigate local enigmas, old passages, and physical terrain challenges on your own initiative."
+      },
+      "extraConfig": {
+        "originLabel": {
+          "pt-BR": "Roteiro de Incursão",
+          "en": "Expedition Route"
+        },
+        "summary": {
+          "pt-BR": "Exploração autônoma de trilhas remotas, registros de campo e leitura prática de terreno.",
+          "en": "Autonomous exploration of remote trails, field notes, and practical terrain reading."
+        },
+        "options": [
+          {
+            "id": "trilhas_costeiras",
+            "label": {
+              "pt-BR": "Trilhas Costeiras",
+              "en": "Coastal Trails"
+            },
+            "flags": {
+              "route_focus_coastal": true
+            }
+          },
+          {
+            "id": "ruinas_interiores",
+            "label": {
+              "pt-BR": "Passagens Interiores",
+              "en": "Inland Passages"
+            },
+            "flags": {
+              "route_focus_inland": true
+            }
+          }
+        ]
+      },
+      "flags": {
+        "archetype_entusiasta": true,
+        "affinity_scavenge": 2,
+        "affinity_military": 0,
+        "story_branch_outsider": true,
+        "potential_field_improvisation": 2,
+        "odds_hazard_awareness": 1.15
+      }
+    },
+    {
+      "id": "jornalista",
+      "label": {
+        "pt-BR": "Jornalista",
+        "en": "Journalist"
+      },
+      "story": {
+        "pt-BR": "Repórter investigativo habituado a trabalhar em zonas de atrito, áreas de acesso restrito e brechas institucionais. Tem olho treinado para contradições em documentos oficiais, silêncios convenientes e indícios que ninguém quis sustentar a público.",
+        "en": "Investigative reporter accustomed to working in friction zones, restricted areas, and institutional gaps. Trained to spot contradictions in official records, convenient silences, and leads no one dared state publicly."
+      },
+      "objective": {
+        "pt-BR": "Apurar denúncias, omissões e inconsistências ligadas ao governo em torno da ilha, buscando registros concretos e vestígios do que foi encoberto.",
+        "en": "Investigate allegations, omissions, and inconsistencies tied to the government around the island, seeking concrete records and traces of what was covered up."
+      },
+      "extraConfig": {
+        "originLabel": {
+          "pt-BR": "Linha de Apuração",
+          "en": "Investigation Lead"
+        },
+        "summary": {
+          "pt-BR": "Acesso informal a arquivos vazados, contatos civis e cobertura sob restrição oficial.",
+          "en": "Informal access to leaked files, civilian contacts, and reporting under official restriction."
+        },
+        "options": [
+          {
+            "id": "arquivos_oficiais",
+            "label": {
+              "pt-BR": "Dossiês Oficiais",
+              "en": "Official Dossiers"
+            },
+            "flags": {
+              "lead_focus_records": true
+            }
+          },
+          {
+            "id": "fontes_locais",
+            "label": {
+              "pt-BR": "Testemunhos Locais",
+              "en": "Local Testimonies"
+            },
+            "flags": {
+              "lead_focus_witnesses": true
+            }
+          }
+        ]
+      },
+      "flags": {
+        "archetype_jornalista": true,
+        "affinity_observation": 2,
+        "affinity_military": 0,
+        "story_branch_dispatches": true,
+        "potential_source_reading": 2,
+        "odds_threat_detection": 1.15
+      }
+    },
+    {
+      "id": "militar",
+      "label": {
+        "pt-BR": "Militar",
+        "en": "Soldier"
+      },
+      "story": {
+        "pt-BR": "Operativo treinado em disciplina de deslocamento, leitura de terreno, sigilo e controle de estresse sob pressão. Consegue manter frieza e ritmo em cenários hostis, mas opera com margem curta quando falta apoio logístico ou reposição de material.",
+        "en": "Operative trained in movement discipline, terrain reading, stealth, and stress control under pressure. Maintains composure and pace in hostile ground, yet operates on tight margins when logistics and resupply fail."
+      },
+      "objective": {
+        "pt-BR": "Realizar infiltração estratégica na ilha a serviço de uma das três repúblicas, avaliando presença rival, pontos de controle e interesses geopolíticos no local.",
+        "en": "Carry out strategic infiltration on the island in service of one of the three republics, assessing rival presence, checkpoints, and geopolitical interests."
+      },
+      "extraConfig": {
+        "originLabel": {
+          "pt-BR": "República de Serviço",
+          "en": "Serving Republic"
+        },
+        "summary": {
+          "pt-BR": "Diretiva sigilosa de reconhecimento territorial e leitura de postos estratégicos.",
+          "en": "Covert directive for territorial reconnaissance and strategic checkpoint assessment."
+        },
+        "options": [
+          {
+            "id": "vardenia",
+            "label": {
+              "pt-BR": "Vardênia",
+              "en": "Vardênia"
+            },
+            "flags": {
+              "faction_republic_vardenia": true
+            }
+          },
+          {
+            "id": "lestavia",
+            "label": {
+              "pt-BR": "Lestávia",
+              "en": "Lestávia"
+            },
+            "flags": {
+              "faction_republic_lestavia": true
+            }
+          },
+          {
+            "id": "severia",
+            "label": {
+              "pt-BR": "Severia",
+              "en": "Severia"
+            },
+            "flags": {
+              "faction_republic_severia": true
+            }
+          }
+        ]
+      },
+      "flags": {
+        "archetype_militar": true,
+        "affinity_military": 2,
+        "affinity_logistics": 1,
+        "story_branch_quarantine": true,
+        "potential_tactical_composure": 2,
+        "odds_combat_precision": 1.2
+      }
+    },
+    {
+      "id": "engenheiro",
+      "label": {
+        "pt-BR": "Engenheiro",
+        "en": "Engineer"
+      },
+      "story": {
+        "pt-BR": "Especialista em sistemas mecânicos, estruturas e redes antigas, com leitura apurada de desgaste e cargas. Identifica como obras passadas foram erguidas e mantidas, mas sofre quando faltam peças e ferramentas específicas.",
+        "en": "Specialist in mechanical systems, structures, and legacy grids, with sharp judgment of wear and loads. Knows how past-decade works were built and maintained, yet struggles when specific parts and tools run out."
+      },
+      "objective": {
+        "pt-BR": "Visitar e estudar a engenharia de décadas anteriores presente na ilha, examinando estruturas, fundações, máquinas e soluções técnicas deixadas para trás.",
+        "en": "Visit and study earlier-decade engineering present on the island, inspecting structures, foundations, machinery, and technical solutions left behind."
+      },
+      "extraConfig": {
+        "originLabel": {
+          "pt-BR": "Frente Técnica",
+          "en": "Technical Focus"
+        },
+        "summary": {
+          "pt-BR": "Inspeção de instalações industriais antigas, tubulações, geradores e fundações costeiras.",
+          "en": "Inspection of aging industrial plants, piping, generators, and coastal foundations."
+        },
+        "options": [
+          {
+            "id": "estruturas_civis",
+            "label": {
+              "pt-BR": "Estruturas e Fundações",
+              "en": "Structures & Foundations"
+            },
+            "flags": {
+              "engineering_focus_structural": true
+            }
+          },
+          {
+            "id": "maquinario_antigo",
+            "label": {
+              "pt-BR": "Maquinário e Redes",
+              "en": "Machinery & Grids"
+            },
+            "flags": {
+              "engineering_focus_mechanical": true
+            }
+          }
+        ]
+      },
+      "flags": {
+        "archetype_engenheiro": true,
+        "affinity_engineering": 2,
+        "affinity_military": 0,
+        "story_branch_infrastructure": true,
+        "potential_salvage_craft": 2,
+        "odds_failure_diagnosis": 1.2
+      }
+    },
+    {
+      "id": "pesquisador",
+      "label": {
+        "pt-BR": "Pesquisador",
+        "en": "Researcher"
+      },
+      "story": {
+        "pt-BR": "Especialista acostumado a trabalho de campo, coleta metódica e leitura de alterações ambientais e biológicas. Procura manter critério técnico ao observar sintomas, solos, águas e substâncias nocivas, mesmo longe de um laboratório completo.",
+        "en": "Specialist used to fieldwork, methodical sampling, and reading environmental and biological shifts. Strives to maintain strict criteria when observing symptoms, soils, waters, and harmful substances even far from a full lab."
+      },
+      "objective": {
+        "pt-BR": "Conduzir pesquisas de campo para estudos científicos e analisar vestígios de contaminação no solo, na água e nos organismos da ilha.",
+        "en": "Conduct field research for scientific studies and analyze traces of contamination across the island's soil, water, and organisms."
+      },
+      "extraConfig": {
+        "originLabel": {
+          "pt-BR": "Protocolo de Coleta",
+          "en": "Sampling Protocol"
+        },
+        "summary": {
+          "pt-BR": "Amostragem de campo, triagem biológica básica e registro rigoroso de anomalias ambientais.",
+          "en": "Field sampling, baseline biological screening, and rigorous logging of environmental anomalies."
+        },
+        "options": [
+          {
+            "id": "hidrologia_solo",
+            "label": {
+              "pt-BR": "Solo e Águas",
+              "en": "Soil & Waters"
+            },
+            "flags": {
+              "research_focus_environment": true
+            }
+          },
+          {
+            "id": "patologia_campo",
+            "label": {
+              "pt-BR": "Organismos e Sintomas",
+              "en": "Organisms & Symptoms"
+            },
+            "flags": {
+              "research_focus_biological": true
+            }
+          }
+        ]
+      },
+      "flags": {
+        "archetype_pesquisador": true,
+        "affinity_research": 2,
+        "affinity_military": 0,
+        "story_branch_biosphere": true,
+        "potential_medical_analysis": 2,
+        "odds_toxin_diagnosis": 1.2
+      }
+    },
+    {
+      "id": "cacador",
+      "label": {
+        "pt-BR": "Caçador",
+        "en": "Hunter"
+      },
+      "story": {
+        "pt-BR": "Rastreador experiente em seguir pegadas, ler ventos e vegetação e aguardar em silêncio sem se expor. Lê o comportamento animal em mata fechada, mas encara um território onde regras comuns nem sempre bastam.",
+        "en": "Experienced tracker used to following spoor, reading wind and brush, and waiting silently without exposure. Reads wildlife behavior in dense cover, yet enters ground where ordinary rules fall short."
+      },
+      "objective": {
+        "pt-BR": "Buscar animais sofisticados e exóticos associados ao isolamento e ao misticismo da ilha, seguindo rastros e padrões incomuns na mata.",
+        "en": "Seek rare and exotic wildlife tied to the island's isolation and folklore, following unusual tracks and patterns through the woods."
+      },
+      "extraConfig": {
+        "originLabel": {
+          "pt-BR": "Método de Rastreamento",
+          "en": "Tracking Method"
+        },
+        "summary": {
+          "pt-BR": "Leitura silenciosa de trilhas fechadas, hábitos noturnos da fauna e emboscadas naturais.",
+          "en": "Silent reading of overgrown trails, nocturnal fauna habits, and natural ambush points."
+        },
+        "options": [
+          {
+            "id": "rastreio_diurno",
+            "label": {
+              "pt-BR": "Rastros em Mata Fechada",
+              "en": "Deep Woods Spoor"
+            },
+            "flags": {
+              "hunting_focus_spoor": true
+            }
+          },
+          {
+            "id": "vigilia_noturna",
+            "label": {
+              "pt-BR": "Vigília de Abrigos",
+              "en": "Den & Night Watch"
+            },
+            "flags": {
+              "hunting_focus_nocturnal": true
+            }
+          }
+        ]
+      },
+      "flags": {
+        "archetype_cacador": true,
+        "affinity_tracking": 2,
+        "affinity_military": 1,
+        "story_branch_wilderness": true,
+        "potential_stealth_patience": 2,
+        "odds_ambush_avoidance": 1.2
+      }
+    }
+  ]
+}

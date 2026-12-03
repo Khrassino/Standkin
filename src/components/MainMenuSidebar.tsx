@@ -61,20 +61,16 @@ export function MainMenuSidebar({
   return (
     <aside
       aria-label={texts.menu.ariaNav}
-      className="relative z-10 flex w-full shrink-0 flex-col justify-between bg-[#070809]/92 lg:h-full lg:w-[360px] xl:w-[400px] lg:border-r lg:border-white/14"
+      className="relative z-10 flex w-full shrink-0 flex-col justify-between lg:justify-center bg-[#070809]/92 lg:h-full lg:w-[360px] xl:w-[400px] lg:border-r lg:border-white/14 lg:pb-12"
     >
-      <div className="flex flex-col pt-10 lg:pt-14">
-        <div className="px-7 pb-8 lg:px-10 lg:pb-10">
+      <div className="flex flex-col pt-8 lg:pt-0">
+        <div className="px-7 pb-6 lg:px-10 lg:pb-10">
           <h1 className="font-display title-phosphor text-[1.65rem] sm:text-[1.9rem] font-semibold uppercase tracking-[0.42em] text-[#F1EDE4] whitespace-nowrap">
             Strandkin
           </h1>
-          <div className="mt-4 h-px w-44 bg-white/20" aria-hidden="true" />
-          <p className="mt-3 text-xs tracking-[0.14em] uppercase text-[#A0A3A8]">
-            {texts.subtitle}
-          </p>
         </div>
 
-        <nav aria-label={texts.menu.ariaItems} className="mt-2 flex flex-col border-b border-white/12">
+        <nav aria-label={texts.menu.ariaItems} className="flex flex-col border-b border-white/12">
           {menuItems.map((item, idx) => {
             const isActive = activeSection === item.id;
             return (

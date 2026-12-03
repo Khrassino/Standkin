@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  CharacterBodyConfig,
   lerpAngle,
   normalizeAngle,
 } from '../game/characterBody';
+import { CharacterProfile } from '../game/characterProfile';
+import { AppearanceDataCatalog } from '../game/dataValidator';
 import { renderTopDownBody } from '../game/characterRenderer';
 import { LocaleTexts } from '../i18n/texts';
 
 interface CharacterPreviewCanvasProps {
-  config: CharacterBodyConfig;
+  profile: CharacterProfile;
+  appearanceCatalog: AppearanceDataCatalog;
   texts: LocaleTexts;
   reducedMotion: boolean;
   isSevero: boolean;
@@ -17,7 +19,8 @@ interface CharacterPreviewCanvasProps {
 const DEFAULT_FRONT_ANGLE = Math.PI / 2;
 
 export function CharacterPreviewCanvas({
-  config,
+  profile,
+  appearanceCatalog,
   texts,
   reducedMotion,
   isSevero,
@@ -27,10 +30,11 @@ export function CharacterPreviewCanvas({
   const bgCacheRef = useRef<HTMLCanvasElement | null>(null);
 
   const [followCursor, setFollowCursor] = useState(true);
-  const [zoomMode, setZoomMode] = useState<'normal' | 'close'>('normal');
+  const [zoomMode, setZoomMode] = useState<0.8 | 1.0 | 1.2>(1.0);
   const [facingDeg, setFacingDeg] = useState(90);
 
-  const configRef = useRef(config);
+  const profileRef = useRef(profile);
+  const catalogRef = useRef(appearanceCatalog);
   const followRef = useRef(followCursor);
   const zoomRef = useRef(zoomMode);
   const reducedMotionRef = useRef(reducedMotion);
@@ -44,7 +48,8 @@ export function CharacterPreviewCanvas({
     dpr: 1,
   });
 
-  configRef.current = config;
+  profileRef.current = profile;
+  catalogRef.current = appearanceCatalog;
   followRef.current = followCursor;
   zoomRef.current = zoomMode;
   reducedMotionRef.current = reducedMotion;
@@ -113,10 +118,13 @@ export function CharacterPreviewCanvas({
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const zoom = zoomRef.current === 'close' ? 2.45 : 2.02;
-    renderTopDownBody(ctx, w, h, configRef.current, {
+    const zoom =
+      zoomRef.current === 0.8 ? 1.62 : zoomRef.current === 1.2 ? 2.45 : 2.02;
+    renderTopDownBody(ctx, w, h, profileRef.current.body, {
       facingAngle: currentAngleRef.current,
       zoom,
+      appearance: profileRef.current.appearance,
+      appearanceCatalog: catalogRef.current,
     });
   };
 
@@ -176,10 +184,10 @@ export function CharacterPreviewCanvas({
     };
   }, []);
 
-  // Redraw immediately when body config or zoom changes
+  // Redraw immediately when profile or zoom changes
   useEffect(() => {
     drawFrame();
-  }, [config, zoomMode]);
+  }, [profile, appearanceCatalog, zoomMode]);
 
   // Snap to front view when Follow Cursor is disabled
   useEffect(() => {
@@ -220,7 +228,7 @@ export function CharacterPreviewCanvas({
         <canvas
           ref={canvasRef}
           data-testid="character-preview-canvas"
-          data-body-type={config.bodyType}
+          data-body-type={profile.body.bodyType}
           data-facing-deg={facingDeg}
           onPointerMove={handlePointerMove}
           onPointerLeave={handlePointerLeave}
@@ -260,18 +268,31 @@ export function CharacterPreviewCanvas({
             {followCursor ? t.followCursorOn : t.frontViewOnly}
           </button>
 
-          <button
-            type="button"
-            onClick={() => setZoomMode((prev) => (prev === 'normal' ? 'close' : 'normal'))}
-            aria-pressed={zoomMode === 'close'}
-            className={`border px-2 py-1 font-mono-tabular text-[10px] uppercase tracking-[0.1em] transition-colors duration-150 cursor-pointer whitespace-nowrap ${
-              zoomMode === 'close'
-                ? 'border-white/28 bg-[#090A0C]/90 text-[#F1EDE4]'
-                : 'border-white/14 bg-[#090A0C]/75 text-[#8E9196] hover:text-[#E6E2D8]'
-            }`}
+          <div
+            role="group"
+            aria-label="Zoom"
+            className="flex items-center border border-white/16 bg-[#090A0C]/85 divide-x divide-white/14"
           >
-            {zoomMode === 'close' ? '1.2×' : '1.0×'}
-          </button>
+            {([0.8, 1.0, 1.2] as const).map((z) => {
+              const active = zoomMode === z;
+              return (
+                <button
+                  key={z}
+                  type="button"
+                  data-testid={`preview-zoom-${z.toFixed(1)}`}
+                  aria-pressed={active}
+                  onClick={() => setZoomMode(z)}
+                  className={`px-2 py-1 font-mono-tabular text-[10px] tracking-[0.06em] transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-white/[0.14] text-[#F4F1EA]'
+                      : 'text-[#8E9196] hover:text-[#E6E2D8]'
+                  }`}
+                >
+                  {z.toFixed(1)}×
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Bottom-Center Subtle Hint */}

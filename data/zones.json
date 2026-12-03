@@ -1,0 +1,111 @@
+{
+  "defaultZoneId": "test_zone",
+  "zones": [
+    {
+      "id": "test_zone",
+      "name": {
+        "pt-BR": "Zona de Testes · Clareira Norte",
+        "en": "Test Zone · Northern Clearing"
+      },
+      "width": 1600,
+      "height": 1200,
+      "spawn": {
+        "x": 800,
+        "y": 600,
+        "facingAngle": 1.5707963267948966
+      },
+      "playerMoveSpeed": 215,
+      "playerCollisionRadius": 22,
+      "palette": {
+        "ground": "#131517",
+        "groundAccent": "#181B1E",
+        "grid": "#202428",
+        "border": "#3A3F45"
+      },
+      "obstacles": [
+        {
+          "id": "shelter_wall_north",
+          "kind": "rect",
+          "label": {
+            "pt-BR": "Muro de Contenção",
+            "en": "Containment Wall"
+          },
+          "x": 580,
+          "y": 400,
+          "width": 180,
+          "height": 28,
+          "color": "#26282B",
+          "stroke": "#0C0D0F"
+        },
+        {
+          "id": "shelter_wall_west",
+          "kind": "rect",
+          "label": {
+            "pt-BR": "Abrigo Oeste",
+            "en": "West Lean-to"
+          },
+          "x": 580,
+          "y": 428,
+          "width": 28,
+          "height": 120,
+          "color": "#26282B",
+          "stroke": "#0C0D0F"
+        },
+        {
+          "id": "supply_crate_east",
+          "kind": "rect",
+          "label": {
+            "pt-BR": "Caixa Metálica",
+            "en": "Metal Crate"
+          },
+          "x": 960,
+          "y": 540,
+          "width": 66,
+          "height": 48,
+          "color": "#2F2B26",
+          "stroke": "#0C0D0F"
+        },
+        {
+          "id": "rock_outcrop_south",
+          "kind": "circle",
+          "label": {
+            "pt-BR": "Rocha Costeira",
+            "en": "Coastal Boulder"
+          },
+          "x": 670,
+          "y": 760,
+          "radius": 42,
+          "color": "#222528",
+          "stroke": "#0C0D0F"
+        },
+        {
+          "id": "pillar_southeast",
+          "kind": "circle",
+          "label": {
+            "pt-BR": "Marco de Concreto",
+            "en": "Concrete Pylon"
+          },
+          "x": 1030,
+          "y": 730,
+          "radius": 28,
+          "color": "#2A2C2F",
+          "stroke": "#0C0D0F"
+        },
+        {
+          "id": "barricade_north",
+          "kind": "rect",
+          "label": {
+            "pt-BR": "Barricada Improvisada",
+            "en": "Makeshift Barricade"
+          },
+          "x": 870,
+          "y": 360,
+          "width": 130,
+          "height": 26,
+          "color": "#2D2722",
+          "stroke": "#0C0D0F"
+        }
+      ]
+    }
+  ]
+}

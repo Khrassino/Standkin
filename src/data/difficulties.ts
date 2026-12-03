@@ -36,8 +36,8 @@ export const DIFFICULTY_DATA: readonly DifficultyDataPreset[] = [
   {
     id: 'normal',
     progressionStage: 1,
-    supplyScarcityPercent: 100,
-    lootMultiplier: 1.0,
+    supplyScarcityPercent: 80,
+    lootMultiplier: 0.8,
     threatAggressionMultiplier: 1.0,
     woundsAndInfection: {
       progressionSpeedMultiplier: 1.0,
@@ -46,7 +46,7 @@ export const DIFFICULTY_DATA: readonly DifficultyDataPreset[] = [
     },
     sanity: {
       systemImplemented: false,
-      decayRateMultiplier: 0.75,
+      decayRateMultiplier: 1.0,
       recoveryRateMultiplier: 1.2,
     },
     events: {
@@ -61,17 +61,17 @@ export const DIFFICULTY_DATA: readonly DifficultyDataPreset[] = [
   {
     id: 'punitivo',
     progressionStage: 2,
-    supplyScarcityPercent: 60,
-    lootMultiplier: 0.6,
+    supplyScarcityPercent: 50,
+    lootMultiplier: 0.5,
     threatAggressionMultiplier: 1.4,
     woundsAndInfection: {
-      progressionSpeedMultiplier: 1.65,
+      progressionSpeedMultiplier: 1.5,
       lethalityMultiplier: 1.5,
       requiresSpecificTreatment: true,
     },
     sanity: {
       systemImplemented: false,
-      decayRateMultiplier: 1.35,
+      decayRateMultiplier: 1.5,
       recoveryRateMultiplier: 0.85,
     },
     events: {
@@ -90,13 +90,13 @@ export const DIFFICULTY_DATA: readonly DifficultyDataPreset[] = [
     lootMultiplier: 0.3,
     threatAggressionMultiplier: 1.8,
     woundsAndInfection: {
-      progressionSpeedMultiplier: 2.4,
-      lethalityMultiplier: 2.2,
+      progressionSpeedMultiplier: 2.0,
+      lethalityMultiplier: 2.0,
       requiresSpecificTreatment: true,
     },
     sanity: {
       systemImplemented: false,
-      decayRateMultiplier: 1.9,
+      decayRateMultiplier: 2.0,
       recoveryRateMultiplier: 0.45,
     },
     events: {

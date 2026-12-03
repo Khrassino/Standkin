@@ -2,39 +2,67 @@ import { useCallback, useEffect, useState } from 'react';
 import { AdditionalRulesPanel } from './components/AdditionalRulesPanel';
 import { AtmosphereCanvas } from './components/AtmosphereCanvas';
 import { CharacterCreatorPanel } from './components/CharacterCreatorPanel';
+import { DataErrorScreen } from './components/DataErrorScreen';
 import { DifficultyPanel } from './components/DifficultyPanel';
 import { ExitPanel } from './components/ExitPanel';
+import { IdentityPanel } from './components/IdentityPanel';
 import { LoadGamePanel } from './components/LoadGamePanel';
 import { MainMenuSidebar, MenuSectionId } from './components/MainMenuSidebar';
 import { SettingsPanel } from './components/SettingsPanel';
+import { TraitsPanel } from './components/TraitsPanel';
+import { WorldViewport } from './components/WorldViewport';
 import { AdditionalRulesState, DifficultyId } from './data/difficulties';
 import { getDefaultRulesForDifficulty } from './data/rules';
 import { playMenuTone } from './game/audio';
 import {
-  CharacterBodyConfig,
-  loadCharacterBody,
-  saveCharacterBody,
-} from './game/characterBody';
-import { clearSaveSlot, loadSaveSlots, SaveSlotRecord } from './game/saves';
+  CharacterProfile,
+  loadCharacterProfileDraft,
+  saveCharacterProfileDraft,
+} from './game/characterProfile';
+import { bootstrapContentWithEvents } from './game/contentLoader';
+import {
+  ContentRegistry,
+  ContentValidationErrorPayload,
+} from './game/dataValidator';
+import { gameEventBus } from './game/events';
+import {
+  GameRunSave,
+  SaveSlotRecord,
+  clearSaveSlot,
+  createInitialRunSave,
+  loadSaveSlots,
+} from './game/saves';
 import { GameSettings, loadSettings, saveSettings } from './game/settings';
 import { LOCALE_TEXTS } from './i18n/texts';
 
-type NewGameStep = 'difficulty' | 'rules' | 'character';
+type NewGameStep = 'difficulty' | 'rules' | 'character' | 'identity' | 'traits';
 
 function getInitialSectionFromQuery(): MenuSectionId {
   if (typeof window === 'undefined') return 'none';
   const params = new URLSearchParams(window.location.search);
   const auto = params.get('autostart');
-  return auto === '1' || auto === 'character' ? 'new_game' : 'none';
+  return auto === '1' || auto === 'character' || auto === 'identity' || auto === 'traits'
+    ? 'new_game'
+    : 'none';
 }
 
 function getInitialNewGameStepFromQuery(): NewGameStep {
   if (typeof window === 'undefined') return 'difficulty';
   const params = new URLSearchParams(window.location.search);
-  return params.get('autostart') === 'character' ? 'character' : 'difficulty';
+  const auto = params.get('autostart');
+  if (auto === 'character' || auto === 'identity' || auto === 'traits') {
+    return auto;
+  }
+  return 'difficulty';
 }
 
 export default function App() {
+  const [registry, setRegistry] = useState<ContentRegistry | null>(null);
+  const [contentError, setContentError] = useState<ContentValidationErrorPayload | null>(
+    null
+  );
+  const [loadNonce, setLoadNonce] = useState(0);
+
   const [activeSection, setActiveSection] = useState<MenuSectionId>(getInitialSectionFromQuery);
   const [newGameStep, setNewGameStep] = useState<NewGameStep>(getInitialNewGameStepFromQuery);
   const [preCharacterStep, setPreCharacterStep] = useState<'difficulty' | 'rules'>('difficulty');
@@ -42,16 +70,66 @@ export default function App() {
   const [rules, setRules] = useState<AdditionalRulesState>(() =>
     getDefaultRulesForDifficulty('normal')
   );
-  const [characterBody, setCharacterBody] = useState<CharacterBodyConfig>(() =>
-    loadCharacterBody()
-  );
+  const [characterProfile, setCharacterProfile] = useState<CharacterProfile | null>(null);
   const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
   const [saveSlots, setSaveSlots] = useState<SaveSlotRecord[]>(() => loadSaveSlots());
   const [selectedSaveSlot, setSelectedSaveSlot] = useState<number | null>(null);
+  const [activeRun, setActiveRun] = useState<{
+    runSave: GameRunSave;
+    slotIndex: number | null;
+  } | null>(null);
   const [exited, setExited] = useState(false);
 
   const texts = LOCALE_TEXTS[settings.language];
-  const isCharacterStage = activeSection === 'new_game' && newGameStep === 'character';
+  const isCreationStage =
+    activeSection === 'new_game' &&
+    (newGameStep === 'character' || newGameStep === 'identity' || newGameStep === 'traits');
+
+  // Load & validate /data/*.json at startup via EventBus
+  useEffect(() => {
+    let active = true;
+    const unsubLoaded = gameEventBus.on('content:loaded', ({ registry: loaded }) => {
+      if (!active) return;
+      setContentError(null);
+      setRegistry(loaded);
+      setCharacterProfile(loadCharacterProfileDraft(loaded, settings.language));
+      setSaveSlots(loadSaveSlots(undefined, loaded, settings.language));
+    });
+    const unsubError = gameEventBus.on('content:error', (payload) => {
+      if (!active) return;
+      setContentError(payload);
+    });
+
+    bootstrapContentWithEvents(gameEventBus).catch(() => {
+      // Handled through EventBus 'content:error'
+    });
+
+    return () => {
+      active = false;
+      unsubLoaded();
+      unsubError();
+    };
+  }, [loadNonce]);
+
+  // Listen for world save completion & exit to menu via EventBus
+  useEffect(() => {
+    const unsubSave = gameEventBus.on('save:completed', ({ slots, slotIndex }) => {
+      setSaveSlots(slots);
+      setSelectedSaveSlot(slotIndex);
+    });
+    const unsubExit = gameEventBus.on('world:exitToMenu', () => {
+      playMenuTone('back', settings);
+      setActiveRun(null);
+      setActiveSection('none');
+      if (registry) {
+        setSaveSlots(loadSaveSlots(undefined, registry, settings.language));
+      }
+    });
+    return () => {
+      unsubSave();
+      unsubExit();
+    };
+  }, [registry, settings]);
 
   // Keep <html lang> and document.title aligned with active language
   useEffect(() => {
@@ -61,6 +139,14 @@ export default function App() {
 
   // Sync document.body.dataset.state for deterministic game shell state inspection
   useEffect(() => {
+    if (contentError) {
+      document.body.dataset.state = 'error';
+      return;
+    }
+    if (activeRun) {
+      document.body.dataset.state = 'playing';
+      return;
+    }
     if (exited) {
       document.body.dataset.state = 'exited';
       return;
@@ -68,6 +154,10 @@ export default function App() {
     if (activeSection === 'new_game') {
       if (newGameStep === 'character') {
         document.body.dataset.state = 'stage_1_character';
+      } else if (newGameStep === 'identity') {
+        document.body.dataset.state = 'stage_2_identity';
+      } else if (newGameStep === 'traits') {
+        document.body.dataset.state = 'stage_3_traits';
       } else if (newGameStep === 'rules') {
         document.body.dataset.state = 'menu_additional_rules';
       } else {
@@ -76,11 +166,19 @@ export default function App() {
       return;
     }
     document.body.dataset.state = activeSection === 'none' ? 'title' : `menu_${activeSection}`;
-  }, [activeSection, newGameStep, exited]);
+  }, [activeSection, newGameStep, exited, activeRun, contentError]);
 
   const handleCloseSection = useCallback(() => {
     playMenuTone('back', settings);
     if (activeSection === 'new_game') {
+      if (newGameStep === 'traits') {
+        setNewGameStep('identity');
+        return;
+      }
+      if (newGameStep === 'identity') {
+        setNewGameStep('character');
+        return;
+      }
       if (newGameStep === 'character') {
         setNewGameStep(preCharacterStep);
         return;
@@ -94,6 +192,8 @@ export default function App() {
   }, [activeSection, newGameStep, preCharacterStep, settings]);
 
   useEffect(() => {
+    if (activeRun || contentError) return;
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (exited) {
         if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') {
@@ -123,7 +223,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeSection, exited, handleCloseSection, settings]);
+  }, [activeSection, activeRun, contentError, exited, handleCloseSection, settings]);
 
   const handleSelectMenuSection = (section: Exclude<MenuSectionId, 'none'>) => {
     playMenuTone('select', settings);
@@ -145,9 +245,36 @@ export default function App() {
     setSettings(saved);
   };
 
-  const handleUpdateCharacterBody = (next: CharacterBodyConfig) => {
-    const saved = saveCharacterBody(next);
-    setCharacterBody(saved);
+  const handleUpdateCharacterProfile = (next: CharacterProfile) => {
+    if (!registry) return;
+    const saved = saveCharacterProfileDraft(next, registry, settings.language);
+    setCharacterProfile(saved);
+    gameEventBus.emit('character:updated', { profile: saved });
+  };
+
+  const handleEnterWorldFromCreator = (profile: CharacterProfile) => {
+    if (!registry) return;
+    playMenuTone('confirm', settings);
+    const savedProfile = saveCharacterProfileDraft(profile, registry, settings.language);
+    const defaultZone =
+      registry.zones.zones.find((z) => z.id === registry.zones.defaultZoneId) ??
+      registry.zones.zones[0];
+    const runSave = createInitialRunSave(savedProfile, selectedDifficulty, rules, defaultZone);
+    gameEventBus.emit('world:enterRequested', { runSave, activeSlotIndex: null });
+    setActiveRun({ runSave, slotIndex: null });
+  };
+
+  const handleLoadSaveSlot = (slotIndex: number) => {
+    playMenuTone('confirm', settings);
+    setSelectedSaveSlot(slotIndex);
+    const slot = saveSlots.find((s) => s.slotIndex === slotIndex);
+    if (slot?.occupied && slot.runData) {
+      gameEventBus.emit('world:enterRequested', {
+        runSave: slot.runData,
+        activeSlotIndex: slotIndex,
+      });
+      setActiveRun({ runSave: slot.runData, slotIndex });
+    }
   };
 
   const handleDeleteSaveSlot = (slotIndex: number) => {
@@ -158,6 +285,40 @@ export default function App() {
       setSelectedSaveSlot(null);
     }
   };
+
+  if (contentError) {
+    return (
+      <DataErrorScreen
+        error={contentError}
+        texts={texts}
+        onRetry={() => {
+          setContentError(null);
+          setLoadNonce((n) => n + 1);
+        }}
+      />
+    );
+  }
+
+  if (!registry || !characterProfile) {
+    return (
+      <div className="min-h-screen w-full bg-[#070809] text-[#E6E2D8]" />
+    );
+  }
+
+  if (activeRun) {
+    return (
+      <WorldViewport
+        texts={texts}
+        locale={settings.language}
+        registry={registry}
+        initialRunSave={activeRun.runSave}
+        initialSlotIndex={activeRun.slotIndex}
+        saveSlots={saveSlots}
+        showControlHints={settings.showControlHints}
+        bus={gameEventBus}
+      />
+    );
+  }
 
   if (exited) {
     return (
@@ -199,7 +360,7 @@ export default function App() {
 
       <div className="vignette-overlay fixed inset-0 pointer-events-none" aria-hidden="true" />
 
-      {!isCharacterStage && (
+      {!isCreationStage && (
         <MainMenuSidebar
           texts={texts}
           activeSection={activeSection}
@@ -211,7 +372,7 @@ export default function App() {
       <main className="relative z-10 flex flex-1 flex-col justify-between px-6 py-6 sm:px-10 lg:px-14 lg:py-8 overflow-y-auto">
         <div
           className={`flex flex-1 items-center ${
-            isCharacterStage ? 'justify-center' : 'justify-center lg:justify-start'
+            isCreationStage ? 'justify-center' : 'justify-center lg:justify-start'
           }`}
         >
           {activeSection === 'new_game' && newGameStep === 'difficulty' && (
@@ -266,16 +427,59 @@ export default function App() {
             />
           )}
 
-          {isCharacterStage && (
+          {activeSection === 'new_game' && newGameStep === 'character' && (
             <CharacterCreatorPanel
               texts={texts}
-              config={characterBody}
+              locale={settings.language}
+              registry={registry}
+              profile={characterProfile}
               selectedDifficulty={selectedDifficulty}
               reducedMotion={settings.reducedMotion}
-              onChangeConfig={handleUpdateCharacterBody}
+              onChangeProfile={handleUpdateCharacterProfile}
+              onContinueToIdentity={(nextProfile) => {
+                playMenuTone('confirm', settings);
+                handleUpdateCharacterProfile(nextProfile);
+                setNewGameStep('identity');
+              }}
               onBack={() => {
                 playMenuTone('back', settings);
                 setNewGameStep(preCharacterStep);
+              }}
+            />
+          )}
+
+          {activeSection === 'new_game' && newGameStep === 'identity' && (
+            <IdentityPanel
+              texts={texts}
+              locale={settings.language}
+              registry={registry}
+              profile={characterProfile}
+              selectedDifficulty={selectedDifficulty}
+              onChangeProfile={handleUpdateCharacterProfile}
+              onContinueToTraits={(nextProfile) => {
+                playMenuTone('confirm', settings);
+                handleUpdateCharacterProfile(nextProfile);
+                setNewGameStep('traits');
+              }}
+              onBack={() => {
+                playMenuTone('back', settings);
+                setNewGameStep('character');
+              }}
+            />
+          )}
+
+          {activeSection === 'new_game' && newGameStep === 'traits' && (
+            <TraitsPanel
+              texts={texts}
+              locale={settings.language}
+              registry={registry}
+              profile={characterProfile}
+              selectedDifficulty={selectedDifficulty}
+              onChangeProfile={handleUpdateCharacterProfile}
+              onEnterWorld={handleEnterWorldFromCreator}
+              onBack={() => {
+                playMenuTone('back', settings);
+                setNewGameStep('identity');
               }}
             />
           )}
@@ -285,10 +489,7 @@ export default function App() {
               texts={texts}
               slots={saveSlots}
               selectedSlotIndex={selectedSaveSlot}
-              onSelectSlot={(idx) => {
-                playMenuTone('confirm', settings);
-                setSelectedSaveSlot(idx);
-              }}
+              onSelectSlot={handleLoadSaveSlot}
               onDeleteSlot={handleDeleteSaveSlot}
               onClose={() => {
                 playMenuTone('back', settings);

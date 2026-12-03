@@ -86,6 +86,16 @@ export function LoadGamePanel({
                     <span className="font-mono-tabular">
                       {t.daysSurvivedLabel}: {slot.daysSurvived}
                     </span>
+                    {slot.runData && (
+                      <>
+                        <span className="mx-2" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="font-mono-tabular text-[#8E9196]">
+                          ({Math.round(slot.runData.world.x)}, {Math.round(slot.runData.world.y)})
+                        </span>
+                      </>
+                    )}
                   </p>
                 )}
               </div>
@@ -94,6 +104,7 @@ export function LoadGamePanel({
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
+                    data-testid={`load-slot-${slot.slotIndex}`}
                     onClick={() => onSelectSlot(slot.slotIndex)}
                     className="border border-white/20 bg-white/[0.05] px-4 py-2 text-xs uppercase tracking-[0.15em] text-[#F1EDE4] transition-colors duration-150 hover:bg-white/[0.12] cursor-pointer whitespace-nowrap"
                   >

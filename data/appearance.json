@@ -1,0 +1,297 @@
+{
+  "skinTone": {
+    "min": 0,
+    "max": 100,
+    "default": 42,
+    "stops": [
+      {
+        "position": 0,
+        "base": "#E3C3AD",
+        "light": "#F1D7C4",
+        "midShadow": "#CCA58A",
+        "deepShadow": "#AE8368"
+      },
+      {
+        "position": 33,
+        "base": "#C99F81",
+        "light": "#DAB59A",
+        "midShadow": "#B18568",
+        "deepShadow": "#91674E"
+      },
+      {
+        "position": 66,
+        "base": "#8B6A54",
+        "light": "#9D7B64",
+        "midShadow": "#765743",
+        "deepShadow": "#5E4333"
+      },
+      {
+        "position": 100,
+        "base": "#543B2E",
+        "light": "#674A3B",
+        "midShadow": "#442F24",
+        "deepShadow": "#33221A"
+      }
+    ]
+  },
+  "hair": {
+    "defaultCategoryId": "straight",
+    "defaultTypeNumber": 1,
+    "defaultColorId": "dark_brown",
+    "growthStages": [
+      { "id": "shaved", "label": { "pt-BR": "Raspado", "en": "Shaved" } },
+      { "id": "short", "label": { "pt-BR": "Curto", "en": "Short" } },
+      { "id": "medium", "label": { "pt-BR": "Médio", "en": "Medium" } },
+      { "id": "long", "label": { "pt-BR": "Longo", "en": "Long" } }
+    ],
+    "categories": [
+      {
+        "id": "none",
+        "label": { "pt-BR": "Sem cabelo", "en": "No hair" },
+        "types": [
+          { "id": "none_1", "number": 1, "label": { "pt-BR": "Tipo 1", "en": "Type 1" } },
+          { "id": "none_2", "number": 2, "label": { "pt-BR": "Tipo 2", "en": "Type 2" } },
+          { "id": "none_3", "number": 3, "label": { "pt-BR": "Tipo 3", "en": "Type 3" } },
+          { "id": "none_4", "number": 4, "label": { "pt-BR": "Tipo 4", "en": "Type 4" } },
+          { "id": "none_5", "number": 5, "label": { "pt-BR": "Tipo 5", "en": "Type 5" } },
+          { "id": "none_6", "number": 6, "label": { "pt-BR": "Tipo 6", "en": "Type 6" } },
+          { "id": "none_7", "number": 7, "label": { "pt-BR": "Tipo 7", "en": "Type 7" } },
+          { "id": "none_8", "number": 8, "label": { "pt-BR": "Tipo 8", "en": "Type 8" } }
+        ]
+      },
+      {
+        "id": "straight",
+        "label": { "pt-BR": "Liso", "en": "Straight" },
+        "types": [
+          { "id": "straight_1", "number": 1, "label": { "pt-BR": "Tipo 1", "en": "Type 1" } },
+          { "id": "straight_2", "number": 2, "label": { "pt-BR": "Tipo 2", "en": "Type 2" } },
+          { "id": "straight_3", "number": 3, "label": { "pt-BR": "Tipo 3", "en": "Type 3" } },
+          { "id": "straight_4", "number": 4, "label": { "pt-BR": "Tipo 4", "en": "Type 4" } },
+          { "id": "straight_5", "number": 5, "label": { "pt-BR": "Tipo 5", "en": "Type 5" } },
+          { "id": "straight_6", "number": 6, "label": { "pt-BR": "Tipo 6", "en": "Type 6" } },
+          { "id": "straight_7", "number": 7, "label": { "pt-BR": "Tipo 7", "en": "Type 7" } },
+          { "id": "straight_8", "number": 8, "label": { "pt-BR": "Tipo 8", "en": "Type 8" } }
+        ]
+      },
+      {
+        "id": "coily",
+        "label": { "pt-BR": "Crespo", "en": "Coily" },
+        "types": [
+          { "id": "coily_1", "number": 1, "label": { "pt-BR": "Tipo 1", "en": "Type 1" } },
+          { "id": "coily_2", "number": 2, "label": { "pt-BR": "Tipo 2", "en": "Type 2" } },
+          { "id": "coily_3", "number": 3, "label": { "pt-BR": "Tipo 3", "en": "Type 3" } },
+          { "id": "coily_4", "number": 4, "label": { "pt-BR": "Tipo 4", "en": "Type 4" } },
+          { "id": "coily_5", "number": 5, "label": { "pt-BR": "Tipo 5", "en": "Type 5" } },
+          { "id": "coily_6", "number": 6, "label": { "pt-BR": "Tipo 6", "en": "Type 6" } },
+          { "id": "coily_7", "number": 7, "label": { "pt-BR": "Tipo 7", "en": "Type 7" } },
+          { "id": "coily_8", "number": 8, "label": { "pt-BR": "Tipo 8", "en": "Type 8" } }
+        ]
+      },
+      {
+        "id": "wavy",
+        "label": { "pt-BR": "Ondulado", "en": "Wavy" },
+        "types": [
+          { "id": "wavy_1", "number": 1, "label": { "pt-BR": "Tipo 1", "en": "Type 1" } },
+          { "id": "wavy_2", "number": 2, "label": { "pt-BR": "Tipo 2", "en": "Type 2" } },
+          { "id": "wavy_3", "number": 3, "label": { "pt-BR": "Tipo 3", "en": "Type 3" } },
+          { "id": "wavy_4", "number": 4, "label": { "pt-BR": "Tipo 4", "en": "Type 4" } },
+          { "id": "wavy_5", "number": 5, "label": { "pt-BR": "Tipo 5", "en": "Type 5" } },
+          { "id": "wavy_6", "number": 6, "label": { "pt-BR": "Tipo 6", "en": "Type 6" } },
+          { "id": "wavy_7", "number": 7, "label": { "pt-BR": "Tipo 7", "en": "Type 7" } },
+          { "id": "wavy_8", "number": 8, "label": { "pt-BR": "Tipo 8", "en": "Type 8" } }
+        ]
+      }
+    ],
+    "colors": [
+      {
+        "id": "charcoal_black",
+        "hex": "#1B1A19",
+        "shadowHex": "#100F0E",
+        "highlightHex": "#33312F",
+        "label": { "pt-BR": "Preto carvão", "en": "Charcoal black" }
+      },
+      {
+        "id": "dark_brown",
+        "hex": "#3B2B22",
+        "shadowHex": "#261B15",
+        "highlightHex": "#543E32",
+        "label": { "pt-BR": "Castanho escuro", "en": "Dark brown" }
+      },
+      {
+        "id": "chestnut",
+        "hex": "#624330",
+        "shadowHex": "#473021",
+        "highlightHex": "#7D5841",
+        "label": { "pt-BR": "Castanho médio", "en": "Chestnut" }
+      },
+      {
+        "id": "ash_blonde",
+        "hex": "#9F8762",
+        "shadowHex": "#7B6646",
+        "highlightHex": "#B9A079",
+        "label": { "pt-BR": "Loiro acinzentado", "en": "Ash blonde" }
+      },
+      {
+        "id": "muted_auburn",
+        "hex": "#7E3E29",
+        "shadowHex": "#5B2B1B",
+        "highlightHex": "#994F37",
+        "label": { "pt-BR": "Ruivo queimado", "en": "Muted auburn" }
+      },
+      {
+        "id": "weathered_grey",
+        "hex": "#7D7D78",
+        "shadowHex": "#585854",
+        "highlightHex": "#9A9A94",
+        "label": { "pt-BR": "Grisalho", "en": "Weathered grey" }
+      }
+    ]
+  },
+  "facialHair": {
+    "availableForBodyTypes": ["male", "female"],
+    "defaultStyleId": "none",
+    "styles": [
+      { "id": "none", "renderKind": "none", "label": { "pt-BR": "Nenhum", "en": "None" } },
+      { "id": "stubble", "renderKind": "stubble", "label": { "pt-BR": "Sombra rala", "en": "Light stubble" } },
+      { "id": "mustache", "renderKind": "mustache", "label": { "pt-BR": "Bigode", "en": "Mustache" } },
+      { "id": "goatee", "renderKind": "goatee", "label": { "pt-BR": "Cavanhaque", "en": "Goatee" } },
+      { "id": "short_beard", "renderKind": "short_beard", "label": { "pt-BR": "Barba aparada", "en": "Trimmed beard" } },
+      { "id": "full_beard", "renderKind": "full_beard", "label": { "pt-BR": "Barba cheia", "en": "Full beard" } }
+    ]
+  },
+  "accessories": {
+    "defaultEquipped": [],
+    "slots": [
+      {
+        "id": "glasses",
+        "label": { "pt-BR": "Óculos", "en": "Glasses" },
+        "variations": [
+          { "id": "glasses_1", "number": 1, "label": { "pt-BR": "Variação 1", "en": "Variation 1" } },
+          { "id": "glasses_2", "number": 2, "label": { "pt-BR": "Variação 2", "en": "Variation 2" } },
+          { "id": "glasses_3", "number": 3, "label": { "pt-BR": "Variação 3", "en": "Variation 3" } },
+          { "id": "glasses_4", "number": 4, "label": { "pt-BR": "Variação 4", "en": "Variation 4" } },
+          { "id": "glasses_5", "number": 5, "label": { "pt-BR": "Variação 5", "en": "Variation 5" } },
+          { "id": "glasses_6", "number": 6, "label": { "pt-BR": "Variação 6", "en": "Variation 6" } },
+          { "id": "glasses_7", "number": 7, "label": { "pt-BR": "Variação 7", "en": "Variation 7" } },
+          { "id": "glasses_8", "number": 8, "label": { "pt-BR": "Variação 8", "en": "Variation 8" } }
+        ]
+      },
+      {
+        "id": "hat",
+        "label": { "pt-BR": "Chapéu", "en": "Hat" },
+        "variations": [
+          { "id": "hat_1", "number": 1, "label": { "pt-BR": "Variação 1", "en": "Variation 1" } },
+          { "id": "hat_2", "number": 2, "label": { "pt-BR": "Variação 2", "en": "Variation 2" } },
+          { "id": "hat_3", "number": 3, "label": { "pt-BR": "Variação 3", "en": "Variation 3" } },
+          { "id": "hat_4", "number": 4, "label": { "pt-BR": "Variação 4", "en": "Variation 4" } },
+          { "id": "hat_5", "number": 5, "label": { "pt-BR": "Variação 5", "en": "Variation 5" } },
+          { "id": "hat_6", "number": 6, "label": { "pt-BR": "Variação 6", "en": "Variation 6" } },
+          { "id": "hat_7", "number": 7, "label": { "pt-BR": "Variação 7", "en": "Variation 7" } },
+          { "id": "hat_8", "number": 8, "label": { "pt-BR": "Variação 8", "en": "Variation 8" } }
+        ]
+      },
+      {
+        "id": "scarf",
+        "label": { "pt-BR": "Cachecol", "en": "Scarf" },
+        "variations": [
+          { "id": "scarf_1", "number": 1, "label": { "pt-BR": "Variação 1", "en": "Variation 1" } },
+          { "id": "scarf_2", "number": 2, "label": { "pt-BR": "Variação 2", "en": "Variation 2" } },
+          { "id": "scarf_3", "number": 3, "label": { "pt-BR": "Variação 3", "en": "Variation 3" } },
+          { "id": "scarf_4", "number": 4, "label": { "pt-BR": "Variação 4", "en": "Variation 4" } },
+          { "id": "scarf_5", "number": 5, "label": { "pt-BR": "Variação 5", "en": "Variation 5" } },
+          { "id": "scarf_6", "number": 6, "label": { "pt-BR": "Variação 6", "en": "Variation 6" } },
+          { "id": "scarf_7", "number": 7, "label": { "pt-BR": "Variação 7", "en": "Variation 7" } },
+          { "id": "scarf_8", "number": 8, "label": { "pt-BR": "Variação 8", "en": "Variation 8" } }
+        ]
+      },
+      {
+        "id": "gloves",
+        "label": { "pt-BR": "Luvas", "en": "Gloves" },
+        "variations": [
+          { "id": "gloves_1", "number": 1, "label": { "pt-BR": "Variação 1", "en": "Variation 1" } },
+          { "id": "gloves_2", "number": 2, "label": { "pt-BR": "Variação 2", "en": "Variation 2" } },
+          { "id": "gloves_3", "number": 3, "label": { "pt-BR": "Variação 3", "en": "Variation 3" } },
+          { "id": "gloves_4", "number": 4, "label": { "pt-BR": "Variação 4", "en": "Variation 4" } },
+          { "id": "gloves_5", "number": 5, "label": { "pt-BR": "Variação 5", "en": "Variation 5" } },
+          { "id": "gloves_6", "number": 6, "label": { "pt-BR": "Variação 6", "en": "Variation 6" } },
+          { "id": "gloves_7", "number": 7, "label": { "pt-BR": "Variação 7", "en": "Variation 7" } },
+          { "id": "gloves_8", "number": 8, "label": { "pt-BR": "Variação 8", "en": "Variation 8" } }
+        ]
+      }
+    ]
+  },
+  "clothingTypes": {
+    "defaultCategoryId": "casual",
+    "defaultVariationId": "casual_1",
+    "defaultColorId": "charcoal",
+    "clothingSlotEmptyByDefault": true,
+    "colors": [
+      { "id": "charcoal", "hex": "#222426", "label": { "pt-BR": "Preto carvão", "en": "Charcoal" } },
+      { "id": "slate", "hex": "#4B5259", "label": { "pt-BR": "Cinza ardósia", "en": "Slate grey" } },
+      { "id": "olive", "hex": "#4B563C", "label": { "pt-BR": "Verde oliva", "en": "Olive drab" } },
+      { "id": "khaki", "hex": "#8D7E63", "label": { "pt-BR": "Cáqui", "en": "Khaki" } },
+      { "id": "navy", "hex": "#273647", "label": { "pt-BR": "Azul marinho", "en": "Navy blue" } },
+      { "id": "burgundy", "hex": "#5E2B2A", "label": { "pt-BR": "Vinho escuro", "en": "Dark burgundy" } },
+      { "id": "leather", "hex": "#5C402D", "label": { "pt-BR": "Marrom couro", "en": "Leather brown" } },
+      { "id": "bone", "hex": "#C8C1B4", "label": { "pt-BR": "Branco osso", "en": "Bone white" } }
+    ],
+    "categories": [
+      {
+        "id": "casual",
+        "label": { "pt-BR": "Casual", "en": "Casual" },
+        "variations": [
+          { "id": "casual_1", "number": 1, "pointCost": 0, "label": { "pt-BR": "Variação 1", "en": "Variation 1" } },
+          { "id": "casual_2", "number": 2, "pointCost": 0, "label": { "pt-BR": "Variação 2", "en": "Variation 2" } },
+          { "id": "casual_3", "number": 3, "pointCost": 0, "label": { "pt-BR": "Variação 3", "en": "Variation 3" } },
+          { "id": "casual_4", "number": 4, "pointCost": 0, "label": { "pt-BR": "Variação 4", "en": "Variation 4" } },
+          { "id": "casual_5", "number": 5, "pointCost": -1, "label": { "pt-BR": "Variação 5", "en": "Variation 5" } },
+          { "id": "casual_6", "number": 6, "pointCost": -1, "label": { "pt-BR": "Variação 6", "en": "Variation 6" } },
+          { "id": "casual_7", "number": 7, "pointCost": -1, "label": { "pt-BR": "Variação 7", "en": "Variation 7" } },
+          { "id": "casual_8", "number": 8, "pointCost": -1, "label": { "pt-BR": "Variação 8", "en": "Variation 8" } }
+        ]
+      },
+      {
+        "id": "formal",
+        "label": { "pt-BR": "Formal", "en": "Formal" },
+        "variations": [
+          { "id": "formal_1", "number": 1, "pointCost": 0, "label": { "pt-BR": "Variação 1", "en": "Variation 1" } },
+          { "id": "formal_2", "number": 2, "pointCost": 0, "label": { "pt-BR": "Variação 2", "en": "Variation 2" } },
+          { "id": "formal_3", "number": 3, "pointCost": 0, "label": { "pt-BR": "Variação 3", "en": "Variation 3" } },
+          { "id": "formal_4", "number": 4, "pointCost": 0, "label": { "pt-BR": "Variação 4", "en": "Variation 4" } },
+          { "id": "formal_5", "number": 5, "pointCost": -1, "label": { "pt-BR": "Variação 5", "en": "Variation 5" } },
+          { "id": "formal_6", "number": 6, "pointCost": -1, "label": { "pt-BR": "Variação 6", "en": "Variation 6" } },
+          { "id": "formal_7", "number": 7, "pointCost": -1, "label": { "pt-BR": "Variação 7", "en": "Variation 7" } },
+          { "id": "formal_8", "number": 8, "pointCost": -1, "label": { "pt-BR": "Variação 8", "en": "Variation 8" } }
+        ]
+      },
+      {
+        "id": "warm_coat",
+        "label": { "pt-BR": "Agasalho", "en": "Coat" },
+        "variations": [
+          { "id": "warm_coat_1", "number": 1, "pointCost": -1, "label": { "pt-BR": "Variação 1", "en": "Variation 1" } },
+          { "id": "warm_coat_2", "number": 2, "pointCost": -1, "label": { "pt-BR": "Variação 2", "en": "Variation 2" } },
+          { "id": "warm_coat_3", "number": 3, "pointCost": -1, "label": { "pt-BR": "Variação 3", "en": "Variation 3" } },
+          { "id": "warm_coat_4", "number": 4, "pointCost": -1, "label": { "pt-BR": "Variação 4", "en": "Variation 4" } },
+          { "id": "warm_coat_5", "number": 5, "pointCost": -2, "label": { "pt-BR": "Variação 5", "en": "Variation 5" } },
+          { "id": "warm_coat_6", "number": 6, "pointCost": -2, "label": { "pt-BR": "Variação 6", "en": "Variation 6" } },
+          { "id": "warm_coat_7", "number": 7, "pointCost": -2, "label": { "pt-BR": "Variação 7", "en": "Variation 7" } },
+          { "id": "warm_coat_8", "number": 8, "pointCost": -2, "label": { "pt-BR": "Variação 8", "en": "Variation 8" } }
+        ]
+      },
+      {
+        "id": "none",
+        "label": { "pt-BR": "Sem roupa", "en": "Unclothed" },
+        "variations": [
+          { "id": "none_1", "number": 1, "pointCost": 0, "label": { "pt-BR": "Variação 1", "en": "Variation 1" } },
+          { "id": "none_2", "number": 2, "pointCost": 0, "label": { "pt-BR": "Variação 2", "en": "Variation 2" } },
+          { "id": "none_3", "number": 3, "pointCost": 0, "label": { "pt-BR": "Variação 3", "en": "Variation 3" } },
+          { "id": "none_4", "number": 4, "pointCost": 0, "label": { "pt-BR": "Variação 4", "en": "Variation 4" } },
+          { "id": "none_5", "number": 5, "pointCost": 0, "label": { "pt-BR": "Variação 5", "en": "Variation 5" } },
+          { "id": "none_6", "number": 6, "pointCost": 0, "label": { "pt-BR": "Variação 6", "en": "Variation 6" } },
+          { "id": "none_7", "number": 7, "pointCost": 0, "label": { "pt-BR": "Variação 7", "en": "Variation 7" } },
+          { "id": "none_8", "number": 8, "pointCost": 0, "label": { "pt-BR": "Variação 8", "en": "Variation 8" } }
+        ]
+      }
+    ]
+  }
+}

@@ -1,4 +1,32 @@
-import { DifficultyId, isValidDifficultyId } from '../data/difficulties';
+import {
+  AdditionalRulesState,
+  DifficultyId,
+  isValidDifficultyId,
+} from '../data/difficulties';
+import { getDefaultRulesForDifficulty } from '../data/rules';
+import { LocaleId } from '../i18n/texts';
+import {
+  CharacterProfile,
+  sanitizeCharacterProfile,
+  switchCharacterPresetFlagsOnly,
+} from './characterProfile';
+import { ContentRegistry, PresetsDataCatalog, TraitsDataCatalog, ZoneDef } from './dataValidator';
+
+export interface WorldSavePosition {
+  zoneId: string;
+  x: number;
+  y: number;
+  facingAngle: number;
+}
+
+export interface GameRunSave {
+  version: 2;
+  difficulty: DifficultyId;
+  rules: AdditionalRulesState;
+  character: CharacterProfile;
+  world: WorldSavePosition;
+  daysSurvived: number;
+}
 
 export interface SaveSlotRecord {
   slotIndex: number;
@@ -7,6 +35,7 @@ export interface SaveSlotRecord {
   difficulty: DifficultyId | null;
   daysSurvived: number;
   updatedAtIso: string | null;
+  runData?: GameRunSave | null;
 }
 
 export const SAVES_STORAGE_KEY = 'strandkin_saves_v1';
@@ -20,10 +49,127 @@ export function createEmptySlots(): SaveSlotRecord[] {
     difficulty: null,
     daysSurvived: 0,
     updatedAtIso: null,
+    runData: null,
   }));
 }
 
-export function sanitizeSaveSlots(raw: unknown): SaveSlotRecord[] {
+function sanitizeRules(
+  raw: Partial<AdditionalRulesState> | null | undefined,
+  difficulty: DifficultyId
+): AdditionalRulesState {
+  const defaults = getDefaultRulesForDifficulty(difficulty);
+  if (!raw || typeof raw !== 'object') return defaults;
+
+  const validDeath =
+    raw.death === 'last_save' ||
+    raw.death === 'respawn_shelter' ||
+    raw.death === 'successor' ||
+    raw.death === 'permanent'
+      ? raw.death
+      : defaults.death;
+  const validItems =
+    raw.itemsOnDeath === 'keep' ||
+    raw.itemsOnDeath === 'lose_part' ||
+    raw.itemsOnDeath === 'drop_on_body'
+      ? raw.itemsOnDeath
+      : defaults.itemsOnDeath;
+  const validSaving =
+    raw.saving === 'free' ||
+    raw.saving === 'shelters' ||
+    raw.saving === 'on_sleep' ||
+    raw.saving === 'auto_single'
+      ? raw.saving
+      : defaults.saving;
+
+  return {
+    death: validDeath,
+    itemsOnDeath: validItems,
+    saving: validSaving,
+  };
+}
+
+function sanitizeWorldPosition(
+  raw: Partial<WorldSavePosition> | null | undefined,
+  registry: ContentRegistry
+): WorldSavePosition {
+  const defaultZone =
+    registry.zones.zones.find((z) => z.id === registry.zones.defaultZoneId) ??
+    registry.zones.zones[0];
+
+  if (!raw || typeof raw !== 'object') {
+    return {
+      zoneId: defaultZone.id,
+      x: defaultZone.spawn.x,
+      y: defaultZone.spawn.y,
+      facingAngle: defaultZone.spawn.facingAngle,
+    };
+  }
+
+  const matchedZone =
+    registry.zones.zones.find((z) => z.id === raw.zoneId) ?? defaultZone;
+  const x =
+    typeof raw.x === 'number' && Number.isFinite(raw.x)
+      ? Math.max(0, Math.min(matchedZone.width, raw.x))
+      : matchedZone.spawn.x;
+  const y =
+    typeof raw.y === 'number' && Number.isFinite(raw.y)
+      ? Math.max(0, Math.min(matchedZone.height, raw.y))
+      : matchedZone.spawn.y;
+  const facingAngle =
+    typeof raw.facingAngle === 'number' && Number.isFinite(raw.facingAngle)
+      ? raw.facingAngle
+      : matchedZone.spawn.facingAngle;
+
+  return {
+    zoneId: matchedZone.id,
+    x,
+    y,
+    facingAngle,
+  };
+}
+
+export function sanitizeGameRunSave(
+  raw: unknown,
+  registry?: ContentRegistry,
+  locale: LocaleId = 'pt-BR'
+): GameRunSave | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as Partial<GameRunSave>;
+  const difficulty: DifficultyId = isValidDifficultyId(candidate.difficulty)
+    ? candidate.difficulty
+    : 'normal';
+  const daysSurvived =
+    typeof candidate.daysSurvived === 'number' && Number.isFinite(candidate.daysSurvived)
+      ? Math.max(0, Math.floor(candidate.daysSurvived))
+      : 0;
+
+  if (!registry) {
+    if (!candidate.character || !candidate.world) return null;
+    return {
+      version: 2,
+      difficulty,
+      rules: sanitizeRules(candidate.rules, difficulty),
+      character: candidate.character,
+      world: candidate.world,
+      daysSurvived,
+    };
+  }
+
+  return {
+    version: 2,
+    difficulty,
+    rules: sanitizeRules(candidate.rules, difficulty),
+    character: sanitizeCharacterProfile(candidate.character, registry, locale),
+    world: sanitizeWorldPosition(candidate.world, registry),
+    daysSurvived,
+  };
+}
+
+export function sanitizeSaveSlots(
+  raw: unknown,
+  registry?: ContentRegistry,
+  locale: LocaleId = 'pt-BR'
+): SaveSlotRecord[] {
   const defaults = createEmptySlots();
   if (!Array.isArray(raw)) return defaults;
 
@@ -33,34 +179,157 @@ export function sanitizeSaveSlots(raw: unknown): SaveSlotRecord[] {
     const candidate = item as Partial<SaveSlotRecord>;
     if (!candidate.occupied) return emptySlot;
 
+    const runData = sanitizeGameRunSave(candidate.runData, registry, locale);
+    const survivorName =
+      typeof candidate.survivorName === 'string' && candidate.survivorName.trim().length > 0
+        ? candidate.survivorName.trim().slice(0, 32)
+        : runData?.character.survivorName ?? 'Sobrevivente';
+
     return {
       slotIndex: idx + 1,
       occupied: true,
-      survivorName:
-        typeof candidate.survivorName === 'string' && candidate.survivorName.trim().length > 0
-          ? candidate.survivorName.trim().slice(0, 32)
-          : 'Sobrevivente',
-      difficulty: isValidDifficultyId(candidate.difficulty) ? candidate.difficulty : 'normal',
+      survivorName,
+      difficulty: isValidDifficultyId(candidate.difficulty)
+        ? candidate.difficulty
+        : runData?.difficulty ?? 'normal',
       daysSurvived:
         typeof candidate.daysSurvived === 'number' && Number.isFinite(candidate.daysSurvived)
           ? Math.max(0, Math.floor(candidate.daysSurvived))
-          : 0,
+          : runData?.daysSurvived ?? 0,
       updatedAtIso: typeof candidate.updatedAtIso === 'string' ? candidate.updatedAtIso : null,
+      runData,
     };
   });
 }
 
-export function loadSaveSlots(storage?: Pick<Storage, 'getItem'>): SaveSlotRecord[] {
+export function loadSaveSlots(
+  storage?: Pick<Storage, 'getItem'>,
+  registry?: ContentRegistry,
+  locale: LocaleId = 'pt-BR'
+): SaveSlotRecord[] {
   const target = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
   if (!target) return createEmptySlots();
 
   try {
     const serialized = target.getItem(SAVES_STORAGE_KEY);
     if (!serialized) return createEmptySlots();
-    return sanitizeSaveSlots(JSON.parse(serialized));
+    return sanitizeSaveSlots(JSON.parse(serialized), registry, locale);
   } catch {
     return createEmptySlots();
   }
+}
+
+export function persistSaveSlots(
+  slots: SaveSlotRecord[],
+  storage?: Pick<Storage, 'setItem'>
+): void {
+  const target = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
+  if (target) {
+    try {
+      target.setItem(SAVES_STORAGE_KEY, JSON.stringify(slots));
+    } catch {
+      // Ignore storage errors cleanly
+    }
+  }
+}
+
+export function createInitialRunSave(
+  character: CharacterProfile,
+  difficulty: DifficultyId,
+  rules: AdditionalRulesState,
+  zone: ZoneDef
+): GameRunSave {
+  return {
+    version: 2,
+    difficulty,
+    rules: { ...rules },
+    character: {
+      ...character,
+      body: { ...character.body },
+      appearance: {
+        ...character.appearance,
+        accessories: [...character.appearance.accessories],
+        accessorySelections: { ...character.appearance.accessorySelections },
+        clothingSlot: null,
+      },
+      traits: [...character.traits],
+      flags: { ...character.flags },
+    },
+    world: {
+      zoneId: zone.id,
+      x: zone.spawn.x,
+      y: zone.spawn.y,
+      facingAngle: zone.spawn.facingAngle,
+    },
+    daysSurvived: 0,
+  };
+}
+
+export function saveRunToSlot(
+  slots: SaveSlotRecord[],
+  slotIndex: number,
+  runSave: GameRunSave,
+  storage?: Pick<Storage, 'setItem'>,
+  nowIso: string = new Date().toISOString()
+): SaveSlotRecord[] {
+  const normalized = createEmptySlots().map((empty, idx) => slots[idx] ?? empty);
+  const updated = normalized.map((slot) =>
+    slot.slotIndex === slotIndex
+      ? {
+          slotIndex,
+          occupied: true,
+          survivorName: runSave.character.survivorName,
+          difficulty: runSave.difficulty,
+          daysSurvived: runSave.daysSurvived,
+          updatedAtIso: nowIso,
+          runData: {
+            ...runSave,
+            rules: { ...runSave.rules },
+            character: {
+              ...runSave.character,
+              body: { ...runSave.character.body },
+              appearance: {
+                ...runSave.character.appearance,
+                accessories: [...runSave.character.appearance.accessories],
+                accessorySelections: { ...runSave.character.appearance.accessorySelections },
+                clothingSlot: null,
+              },
+              traits: [...runSave.character.traits],
+              flags: { ...runSave.character.flags },
+            },
+            world: { ...runSave.world },
+          },
+        }
+      : slot
+  );
+
+  persistSaveSlots(updated, storage);
+  return updated;
+}
+
+/**
+ * Switches identity preset on an existing GameRunSave:
+ * alters ONLY character.presetId and character.flags while preserving
+ * appearance, body, traits, objective, zone, position, difficulty, and rules.
+ */
+export function switchSavePresetFlagsOnly(
+  runSave: GameRunSave,
+  nextPresetId: string,
+  presetsCatalog: PresetsDataCatalog,
+  traitsCatalog?: TraitsDataCatalog
+): GameRunSave {
+  const nextCharacter = switchCharacterPresetFlagsOnly(
+    runSave.character,
+    nextPresetId,
+    presetsCatalog,
+    traitsCatalog
+  );
+  if (nextCharacter === runSave.character) return runSave;
+
+  return {
+    ...runSave,
+    character: nextCharacter,
+  };
 }
 
 export function clearSaveSlot(
@@ -77,18 +346,11 @@ export function clearSaveSlot(
           difficulty: null,
           daysSurvived: 0,
           updatedAtIso: null,
+          runData: null,
         }
       : slot
   );
 
-  const target = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
-  if (target) {
-    try {
-      target.setItem(SAVES_STORAGE_KEY, JSON.stringify(updated));
-    } catch {
-      // Ignore storage errors
-    }
-  }
-
+  persistSaveSlots(updated, storage);
   return updated;
 }

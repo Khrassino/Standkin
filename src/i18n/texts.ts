@@ -17,6 +17,13 @@ export interface DifficultyTextBundle {
     sanity: string;
     events: string;
   };
+  tableMetrics: {
+    supplies: string;
+    threats: string;
+    health: string;
+    sanity: string;
+    events: string;
+  };
 }
 
 export interface LocaleTexts {
@@ -36,7 +43,6 @@ export interface LocaleTexts {
     heading: string;
     back: string;
     customBadge: string;
-    footnote: string;
     continueToRules: string;
     continueDirect: string;
     readyKicker: string;
@@ -45,6 +51,7 @@ export interface LocaleTexts {
     readyRulesSummaryTitle: string;
     changeSettings: string;
     returnToMenu: string;
+    tooltipMetricPrefix: string;
     rows: {
       supplies: string;
       threats: string;
@@ -57,6 +64,10 @@ export interface LocaleTexts {
       threats: string;
       health: string;
       mental: string;
+      events: string;
+    };
+    rowTooltipAlerts: {
+      health: string;
       events: string;
     };
     presets: Record<DifficultyId, DifficultyTextBundle>;
@@ -160,7 +171,88 @@ export interface LocaleTexts {
     anatomyNote: string;
     resetDefaults: string;
     confirmAction: string;
+    continueToIdentityAction: string;
+    enterWorldAction: string;
     savedNotice: string;
+    survivorNameLabel: string;
+    survivorNamePlaceholder: string;
+    tabs: {
+      body: string;
+      appearance: string;
+    };
+    appearance: {
+      skinToneLabel: string;
+      hairCategoryLabel: string;
+      hairTypeLabel: string;
+      hairTypePrefix: string;
+      hairGrowthNote: string;
+      hairColorLabel: string;
+      facialHairLabel: string;
+      clothingCategoryLabel: string;
+      clothingVariationLabel: string;
+      clothingColorLabel: string;
+      clothingCostHint: string;
+      accessorySlotsLabel: string;
+      accessoryNoneLabel: string;
+      variationPrefix: string;
+    };
+    traits: {
+      kicker: string;
+      heading: string;
+      sectionTitle: string;
+      helper: string;
+      balanceLabel: string;
+      clothingModifierLabel: string;
+      positiveGroupTitle: string;
+      negativeGroupTitle: string;
+      positiveHint: string;
+      negativeHint: string;
+      incompatiblePrefix: string;
+      negativeBalanceWarning: string;
+      clearSelection: string;
+      activeFlagsTitle: string;
+      continueAction: string;
+    };
+    identity: {
+      kicker: string;
+      heading: string;
+      sectionTitle: string;
+      artworkPlaceholderTitle: string;
+      artworkPlaceholderNote: string;
+      extraConfigTitle: string;
+      storyLabel: string;
+      objectiveLabel: string;
+      flagsLabel: string;
+      flagsDormantHint: string;
+      continueToTraitsAction: string;
+    };
+  };
+  world: {
+    zoneLabel: string;
+    objectiveLabel: string;
+    presetLabel: string;
+    positionLabel: string;
+    controlsHint: string;
+    quickSave: string;
+    menuButton: string;
+    pauseHeading: string;
+    resumeButton: string;
+    saveToSlotLabel: string;
+    slotOccupiedTag: string;
+    slotEmptyTag: string;
+    savedFlash: string;
+    switchPresetTitle: string;
+    switchPresetHint: string;
+    activeFlagsTitle: string;
+    returnToMenu: string;
+  };
+  dataError: {
+    kicker: string;
+    heading: string;
+    fileLabel: string;
+    fieldLabel: string;
+    detailLabel: string;
+    retryButton: string;
   };
 }
 
@@ -182,7 +274,6 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       heading: 'Escolha a Dificuldade',
       back: 'Voltar',
       customBadge: 'Personalizado',
-      footnote: 'O tratamento específico é necessário em todos os níveis de dificuldade.',
       continueToRules: 'Regras Adicionais',
       continueDirect: 'Continuar',
       readyKicker: 'Novo Jogo · Preparação',
@@ -192,24 +283,25 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       readyRulesSummaryTitle: 'Regras definidas',
       changeSettings: 'Alterar Dificuldade e Regras',
       returnToMenu: 'Voltar ao Menu',
+      tooltipMetricPrefix: 'Parâmetro atual',
       rows: {
-        supplies: 'Escassez de suprimentos',
-        threats: 'Ameaças (animais e invasores)',
-        health: 'Saúde (lesões, picadas e infecções)',
-        mental: 'Mental',
-        events: 'Eventos (clima e invasões)',
+        supplies: 'Frequência de recursos',
+        threats: 'Agressividade hostil',
+        health: 'Ritmo de mazelas',
+        mental: 'Desgaste mental',
+        events: 'Preparação para eventos',
       },
       rowTooltips: {
-        supplies:
-          'Define a frequência de comida, água, ferramentas, munição e remédios encontrados na ilha.',
-        threats:
-          'Ajusta o alcance de detecção, a velocidade de reação e o dano de animais e invasores.',
-        health:
-          'Determina a velocidade com que lesões, picadas e infecções se agravam e se tornam fatais.',
-        mental:
-          'Indica o quanto medo, solidão, escuridão e cansaço desgastam sua estabilidade psicológica.',
+        supplies: 'Define a frequência de ocorrência dos suprimentos pelo mapa.',
+        threats: 'Define a velocidade de detecção inimiga e a probabilidade de um inimigo atacar.',
+        health: 'Define a velocidade com que uma mazela progride para estágios mais letais.',
+        mental: 'Define a velocidade com que eventos abalam o estado emocional dos personagens.',
+        events: 'Define o tempo disponível para detecção de um evento de clima ou de invasão.',
+      },
+      rowTooltipAlerts: {
+        health: '(!) O tratamento específico é necessário em todos os níveis de dificuldade.',
         events:
-          'Controla o tempo de aviso prévio antes da chegada de temporais extremos e invasões.',
+          '(!) O tempo para um evento é pré-determinado, mas a não detecção do jogador pode afetar a qualidade da preparação.',
       },
       presets: {
         normal: {
@@ -217,11 +309,18 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
           description:
             'A ilha cobra, mas dá tempo para aprender. Você enfrenta fome, sede e cansaço, trata picadas e ferimentos e respeita os animais. A mente se recupera com descanso, e as ameaças dão tempo para agir.',
           tableValues: {
-            supplies: 'Moderada (100%)',
-            threats: 'Previsíveis (1,0×)',
+            supplies: 'Moderada',
+            threats: 'Previsível',
             health: 'Progressão lenta',
             sanity: 'Resiliente',
-            events: 'Preparação ampla',
+            events: 'Ampla',
+          },
+          tableMetrics: {
+            supplies: '80%',
+            threats: '1,0×',
+            health: '1,0×',
+            sanity: '1,0×',
+            events: '100%',
           },
         },
         punitivo: {
@@ -229,11 +328,18 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
           description:
             'Os animais caçam, qualquer picada vira risco e o medo e a solidão corroem a mente. O clima muda sem pedir licença, os invasores chegam antes do esperado e cada escolha passa a pesar.',
           tableValues: {
-            supplies: 'Alta (60%)',
-            threats: 'Agressivas (1,4×)',
+            supplies: 'Baixa',
+            threats: 'Agressiva',
             health: 'Progressão rápida',
-            sanity: 'Desgasta fácil',
-            events: 'Preparação curta',
+            sanity: 'Instável',
+            events: 'Curta',
+          },
+          tableMetrics: {
+            supplies: '50%',
+            threats: '1,4×',
+            health: '1,5×',
+            sanity: '1,5×',
+            events: '50%',
           },
         },
         severo: {
@@ -241,11 +347,18 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
           description:
             'O corpo falha depressa, e a mente falha junto. O frio, o calor e o escuro não esperam, e predadores e invasores chegam sem aviso. Quem não cuida de si e dos seus não vê a próxima estação.',
           tableValues: {
-            supplies: 'Extrema (30%)',
-            threats: 'Implacáveis (1,8×)',
-            health: 'Progressão veloz',
+            supplies: 'Escassa',
+            threats: 'Implacável',
+            health: 'Progressão Letal',
             sanity: 'Frágil',
-            events: 'Preparação mínima',
+            events: 'Mínima',
+          },
+          tableMetrics: {
+            supplies: '30%',
+            threats: '1,8×',
+            health: '2,0×',
+            sanity: '2,0×',
+            events: '30%',
           },
         },
       },
@@ -391,20 +504,102 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
         torsoLength: 'Comprimento do tronco',
         handSize: 'Tamanho das mãos',
         headSize: 'Tamanho da cabeça',
-        breastSize: 'Tamanho dos seios',
-        chestSize: 'Tamanho do peitoral',
+        breastSize: 'Tamanho do busto',
+        chestSize: 'Tamanho do busto',
       },
       portraitFrameTitle: 'Moldura Facial',
       followCursorOn: 'Seguir Cursor',
       frontViewOnly: 'Vista Frontal',
       canvasHintRotate: 'Mova o mouse sobre o corpo para girar a mira top-down',
       canvasHintFront: 'Vista frontal travada para ajuste fino de proporções',
-      anatomyNote:
-        'Visão top-down sem braços, pernas ou pés — apenas cabeça, tronco e mãos flutuantes. A moldura facial e os detalhes de rosto, pelos e roupas serão integrados nas próximas etapas.',
+      anatomyNote: '',
       resetDefaults: 'Restaurar Padrão',
       confirmAction: 'Confirmar Base Corporal',
-      savedNotice:
-        'Base corporal salva para esta jornada. Cabelo, barba, rosto, tom de pele e roupas iniciais serão adicionados a seguir.',
+      continueToIdentityAction: 'Continuar: Identidade',
+      enterWorldAction: 'Entrar na Zona de Testes',
+      savedNotice: 'Sobrevivente salvo para esta jornada.',
+      survivorNameLabel: 'Nome do Sobrevivente',
+      survivorNamePlaceholder: 'Sobrevivente',
+      tabs: {
+        body: 'Corpo',
+        appearance: 'Aparência',
+      },
+      appearance: {
+        skinToneLabel: 'Tom de Pele',
+        hairCategoryLabel: 'Base de Cabelo',
+        hairTypeLabel: 'Tipo de Corte',
+        hairTypePrefix: 'Tipo',
+        hairGrowthNote: 'Estágios previstos em jogo: Raspado → Curto → Médio → Longo',
+        hairColorLabel: 'Cor do Cabelo',
+        facialHairLabel: 'Pelos Faciais',
+        clothingCategoryLabel: 'Vestimenta Inicial',
+        clothingVariationLabel: 'Variação da Peça',
+        clothingColorLabel: 'Cor da Roupa',
+        clothingCostHint: 'Algumas variações iniciais custam pontos de criação.',
+        accessorySlotsLabel: 'Acessórios',
+        accessoryNoneLabel: 'Nenhum',
+        variationPrefix: 'Var.',
+      },
+      traits: {
+        kicker: 'Etapa 3 · Predisposições',
+        heading: 'Traços e Saldo de Pontos',
+        sectionTitle: 'Predisposições',
+        helper:
+          'Começa em 0 pontos (ajustado por eventuais vestimentas pagas). Só é possível avançar com saldo igual ou maior que zero.',
+        balanceLabel: 'Saldo',
+        clothingModifierLabel: 'Vestimenta',
+        positiveGroupTitle: 'Positivas',
+        negativeGroupTitle: 'Negativas',
+        positiveHint: 'Custam pontos (-)',
+        negativeHint: 'Concedem pontos (+)',
+        incompatiblePrefix: 'Oposto de',
+        negativeBalanceWarning:
+          'Saldo negativo. Escolha disposições negativas ou remova custos para atingir saldo >= 0.',
+        clearSelection: 'Limpar Seleção',
+        activeFlagsTitle: 'Flags Geradas em Tempo Real',
+        continueAction: 'Entrar na Zona de Testes',
+      },
+      identity: {
+        kicker: 'Etapa 2 · Identidade',
+        heading: 'Escolher Identidade',
+        sectionTitle: 'Antecedente',
+        artworkPlaceholderTitle: 'Arte da Identidade',
+        artworkPlaceholderNote: 'Espaço reservado para ilustração temática desta identidade (vazio por enquanto).',
+        extraConfigTitle: 'Configuração Extra da Identidade',
+        storyLabel: 'História',
+        objectiveLabel: 'Objetivo Inicial',
+        flagsLabel: 'Flags Sugeridas (Inativas)',
+        flagsDormantHint:
+          'Sem efeito mecânico imediato; reservadas para afinidade, enredo, probabilidades e potenciais.',
+        continueToTraitsAction: 'Continuar: Predisposições',
+      },
+    },
+    world: {
+      zoneLabel: 'Zona',
+      objectiveLabel: 'Objetivo',
+      presetLabel: 'Antecedente',
+      positionLabel: 'Posição',
+      controlsHint: 'WASD Mover · Mouse Mirar Cabeça · Esc Menu / Salvar',
+      quickSave: 'Salvar',
+      menuButton: 'Menu (Esc)',
+      pauseHeading: 'Registro de Campo',
+      resumeButton: 'Retomar',
+      saveToSlotLabel: 'Salvar em Slot Local',
+      slotOccupiedTag: 'Sobrescrever',
+      slotEmptyTag: 'Vazio',
+      savedFlash: 'Salvo no Slot',
+      switchPresetTitle: 'Trocar Antecedente (Apenas Flags)',
+      switchPresetHint: 'Altera somente as flags do antecedente sem modificar aparência, traços, objetivo, zona ou posição.',
+      activeFlagsTitle: 'Flags Ativas',
+      returnToMenu: 'Voltar ao Menu',
+    },
+    dataError: {
+      kicker: 'Erro de Inicialização',
+      heading: 'Falha ao Validar Dados',
+      fileLabel: 'Arquivo',
+      fieldLabel: 'Campo',
+      detailLabel: 'Detalhe',
+      retryButton: 'Recarregar',
     },
   },
   en: {
@@ -424,7 +619,6 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       heading: 'Choose Difficulty',
       back: 'Back',
       customBadge: 'Custom',
-      footnote: 'Specific treatment is required at all difficulty levels.',
       continueToRules: 'Additional Rules',
       continueDirect: 'Continue',
       readyKicker: 'New Game · Preparation',
@@ -434,24 +628,25 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       readyRulesSummaryTitle: 'Selected rules',
       changeSettings: 'Change Difficulty & Rules',
       returnToMenu: 'Back to Menu',
+      tooltipMetricPrefix: 'Current rate',
       rows: {
-        supplies: 'Supply scarcity',
-        threats: 'Threats (animals and raiders)',
-        health: 'Health (injuries, bites, and infections)',
-        mental: 'Mental',
-        events: 'Events (weather and raids)',
+        supplies: 'Resource frequency',
+        threats: 'Hostile aggression',
+        health: 'Ailment pace',
+        mental: 'Mental wear',
+        events: 'Event preparation',
       },
       rowTooltips: {
-        supplies:
-          'Controls how often food, water, tools, ammunition, and medicine appear across the island.',
-        threats:
-          'Adjusts detection range, reaction speed, and damage from wildlife and raiders.',
-        health:
-          'Determines how fast injuries, bites, and infections worsen and turn fatal.',
-        mental:
-          'Reflects how strongly fear, solitude, darkness, and fatigue wear down psychological stability.',
+        supplies: 'Sets how frequently supplies spawn across the map.',
+        threats: 'Sets enemy detection speed and the likelihood of an attack.',
+        health: 'Sets how quickly an ailment progresses toward lethal stages.',
+        mental: 'Sets how rapidly events shake survivors’ emotional stability.',
+        events: 'Sets the available time window to detect a weather or raid event.',
+      },
+      rowTooltipAlerts: {
+        health: '(!) Specific treatment is required at all difficulty levels.',
         events:
-          'Controls the warning window before severe storms and raids arrive.',
+          '(!) The timer for an event is predetermined, yet failing to detect it can reduce preparation quality.',
       },
       presets: {
         normal: {
@@ -459,11 +654,18 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
           description:
             'The island demands a toll, yet gives time to learn. You face hunger, thirst, and fatigue, treat bites and wounds, and respect wildlife. The mind recovers with rest, and threats allow time to prepare.',
           tableValues: {
-            supplies: 'Moderate (100%)',
-            threats: 'Predictable (1.0×)',
+            supplies: 'Moderate',
+            threats: 'Predictable',
             health: 'Slow progression',
             sanity: 'Resilient',
-            events: 'Ample preparation',
+            events: 'Ample',
+          },
+          tableMetrics: {
+            supplies: '80%',
+            threats: '1.0×',
+            health: '1.0×',
+            sanity: '1.0×',
+            events: '100%',
           },
         },
         punitivo: {
@@ -471,11 +673,18 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
           description:
             'Animals hunt, any bite turns risky, and fear, solitude, and fatigue erode the mind. Weather shifts without warning, raiders arrive before you are ready, and every choice carries real weight.',
           tableValues: {
-            supplies: 'High (60%)',
-            threats: 'Aggressive (1.4×)',
+            supplies: 'Low',
+            threats: 'Aggressive',
             health: 'Fast progression',
-            sanity: 'Wears down easily',
-            events: 'Short preparation',
+            sanity: 'Unstable',
+            events: 'Short',
+          },
+          tableMetrics: {
+            supplies: '50%',
+            threats: '1.4×',
+            health: '1.5×',
+            sanity: '1.5×',
+            events: '50%',
           },
         },
         severo: {
@@ -483,11 +692,18 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
           description:
             'The body fails fast, and the mind fails with it. Cold, heat, and darkness never wait, while predators and raiders strike without warning. Those who neglect themselves never see the next season.',
           tableValues: {
-            supplies: 'Extreme (30%)',
-            threats: 'Relentless (1.8×)',
-            health: 'Rapid progression',
+            supplies: 'Scarce',
+            threats: 'Relentless',
+            health: 'Lethal progression',
             sanity: 'Fragile',
-            events: 'Minimal preparation',
+            events: 'Minimal',
+          },
+          tableMetrics: {
+            supplies: '30%',
+            threats: '1.8×',
+            health: '2.0×',
+            sanity: '2.0×',
+            events: '30%',
           },
         },
       },
@@ -633,20 +849,102 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
         torsoLength: 'Torso length',
         handSize: 'Hand size',
         headSize: 'Head size',
-        breastSize: 'Breast size',
-        chestSize: 'Chest size',
+        breastSize: 'Bust size',
+        chestSize: 'Bust size',
       },
       portraitFrameTitle: 'Facial Frame',
       followCursorOn: 'Follow Cursor',
       frontViewOnly: 'Front View',
       canvasHintRotate: 'Move your mouse across the figure to rotate top-down aim',
       canvasHintFront: 'Front view locked for fine proportion adjustments',
-      anatomyNote:
-        'Top-down silhouette without arms, legs, or feet — head, torso, and floating hands only. The facial portrait frame and hair, beard, face, skin, and clothing options will follow in later stages.',
+      anatomyNote: '',
       resetDefaults: 'Reset Defaults',
       confirmAction: 'Confirm Body Base',
-      savedNotice:
-        'Body base saved for this run. Hair, beard, facial traits, skin tone, and initial clothing will be added next.',
+      continueToIdentityAction: 'Continue: Identity',
+      enterWorldAction: 'Enter Test Zone',
+      savedNotice: 'Survivor saved for this run.',
+      survivorNameLabel: 'Survivor Name',
+      survivorNamePlaceholder: 'Survivor',
+      tabs: {
+        body: 'Body',
+        appearance: 'Appearance',
+      },
+      appearance: {
+        skinToneLabel: 'Skin Tone',
+        hairCategoryLabel: 'Hair Base',
+        hairTypeLabel: 'Hair Cut Type',
+        hairTypePrefix: 'Type',
+        hairGrowthNote: 'Planned growth stages: Shaved → Short → Medium → Long',
+        hairColorLabel: 'Hair Color',
+        facialHairLabel: 'Facial Hair',
+        clothingCategoryLabel: 'Starting Clothing',
+        clothingVariationLabel: 'Garment Variation',
+        clothingColorLabel: 'Clothing Color',
+        clothingCostHint: 'Some starting outfits cost creation points.',
+        accessorySlotsLabel: 'Accessories',
+        accessoryNoneLabel: 'None',
+        variationPrefix: 'Var.',
+      },
+      traits: {
+        kicker: 'Stage 3 · Predispositions',
+        heading: 'Traits & Point Balance',
+        sectionTitle: 'Predispositions',
+        helper:
+          'Starts at 0 points (adjusted by any paid starting outfit). You can only proceed with balance >= 0.',
+        balanceLabel: 'Balance',
+        clothingModifierLabel: 'Clothing',
+        positiveGroupTitle: 'Positive',
+        negativeGroupTitle: 'Negative',
+        positiveHint: 'Cost points (-)',
+        negativeHint: 'Grant points (+)',
+        incompatiblePrefix: 'Opposite of',
+        negativeBalanceWarning:
+          'Negative balance. Pick negative predispositions or reduce costs to reach balance >= 0.',
+        clearSelection: 'Clear Selection',
+        activeFlagsTitle: 'Live Generated Flags',
+        continueAction: 'Enter Test Zone',
+      },
+      identity: {
+        kicker: 'Stage 2 · Identity',
+        heading: 'Choose Identity',
+        sectionTitle: 'Background',
+        artworkPlaceholderTitle: 'Identity Artwork',
+        artworkPlaceholderNote: 'Reserved space for thematic artwork of this identity (empty for now).',
+        extraConfigTitle: 'Extra Identity Configuration',
+        storyLabel: 'Backstory',
+        objectiveLabel: 'Initial Objective',
+        flagsLabel: 'Suggested Flags (Dormant)',
+        flagsDormantHint:
+          'No immediate gameplay effect; reserved for affinity, storyline, odds, and potentials.',
+        continueToTraitsAction: 'Continue: Predispositions',
+      },
+    },
+    world: {
+      zoneLabel: 'Zone',
+      objectiveLabel: 'Objective',
+      presetLabel: 'Background',
+      positionLabel: 'Position',
+      controlsHint: 'WASD Move · Mouse Aim Head · Esc Menu / Save',
+      quickSave: 'Save',
+      menuButton: 'Menu (Esc)',
+      pauseHeading: 'Field Log',
+      resumeButton: 'Resume',
+      saveToSlotLabel: 'Save to Local Slot',
+      slotOccupiedTag: 'Overwrite',
+      slotEmptyTag: 'Empty',
+      savedFlash: 'Saved to Slot',
+      switchPresetTitle: 'Switch Background (Flags Only)',
+      switchPresetHint: 'Updates only background flags without altering appearance, traits, objective, zone, or position.',
+      activeFlagsTitle: 'Active Flags',
+      returnToMenu: 'Return to Menu',
+    },
+    dataError: {
+      kicker: 'Startup Error',
+      heading: 'Data Validation Failed',
+      fileLabel: 'File',
+      fieldLabel: 'Field',
+      detailLabel: 'Detail',
+      retryButton: 'Reload',
     },
   },
 };

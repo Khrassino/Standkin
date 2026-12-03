@@ -3,18 +3,46 @@ import {
   ComputedBodyDimensions,
   computeBodyDimensions,
 } from './characterBody';
+import {
+  CharacterAppearanceConfig,
+  interpolateSkinTonePalette,
+} from './characterProfile';
+import { AppearanceDataCatalog } from './dataValidator';
+
+export interface SkinPalette {
+  base: string;
+  light: string;
+  midShadow: string;
+  deepShadow: string;
+}
 
 export interface RenderCharacterOptions {
   /** Facing angle in radians where +Math.PI/2 faces downward (+Y) */
   facingAngle: number;
+  /** Optional independent head aim angle in radians; defaults to facingAngle */
+  headAngle?: number;
   zoom?: number;
+  appearance?: CharacterAppearanceConfig;
+  appearanceCatalog?: AppearanceDataCatalog;
 }
 
 const INK_COLOR = '#090807';
-const SKIN_LIGHT = '#98765F';
-const SKIN_BASE = '#8B6A54';
-const SKIN_MID_SHADOW = '#785945';
-const SKIN_DEEP_SHADOW = '#624636';
+const DEFAULT_SKIN_PALETTE: SkinPalette = {
+  light: '#98765F',
+  base: '#8B6A54',
+  midShadow: '#785945',
+  deepShadow: '#624636',
+};
+
+export function resolveSkinPalette(
+  appearance?: CharacterAppearanceConfig,
+  catalog?: AppearanceDataCatalog
+): SkinPalette {
+  if (!appearance || !catalog) {
+    return DEFAULT_SKIN_PALETTE;
+  }
+  return interpolateSkinTonePalette(catalog, appearance.skinTone);
+}
 
 function buildTorsoPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions) {
   const isFemale = d.bodyType === 'female';
@@ -22,17 +50,13 @@ function buildTorsoPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions
   const shoulderOuterX = d.shoulderHalf;
   const shoulderReach = Math.max(12, shoulderOuterX - d.waistHalf);
 
-  // Outer deltoid apex & lower dome anchor
   const shoulderTopX = d.neckHalf + (shoulderOuterX - d.neckHalf) * (isFemale ? 0.62 : 0.72);
   const shoulderTopY = d.shoulderY - (isFemale ? 9 : 11);
-  const shoulderApexY = d.shoulderY + (isFemale ? 4 : 3);
   const armpitY = d.armpitY + (isFemale ? 4 : 3);
 
   ctx.beginPath();
-  // Start at top-center behind neck
   ctx.moveTo(0, neckY - 4);
 
-  // 1. Right Neck -> Trapezius -> Upper Deltoid Top
   ctx.bezierCurveTo(
     d.neckHalf * 0.85,
     neckY - 1,
@@ -42,9 +66,7 @@ function buildTorsoPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions
     shoulderTopY
   );
 
-  // 2. Smooth Continuous Deltoid Shoulder Dome -> Armpit Tuck
   if (isFemale) {
-    // Round, continuous feminine shoulder dome
     ctx.bezierCurveTo(
       shoulderOuterX + 3,
       shoulderTopY + 3,
@@ -54,7 +76,6 @@ function buildTorsoPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions
       armpitY + 2
     );
   } else {
-    // Broader, squarer masculine shoulder dome
     ctx.bezierCurveTo(
       shoulderOuterX + 4,
       shoulderTopY + 1,
@@ -65,21 +86,13 @@ function buildTorsoPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions
     );
   }
 
-  // 3. Armpit Tuck -> Right Ribcage Side
-  ctx.quadraticCurveTo(
-    d.waistHalf + 1,
-    armpitY + 3,
-    d.waistHalf,
-    d.chestSideY
-  );
+  ctx.quadraticCurveTo(d.waistHalf + 1, armpitY + 3, d.waistHalf, d.chestSideY);
 
-  // Front Chest Contour (Right -> Center -> Left)
   if (isFemale) {
     const lobeY = d.torsoBottomY + d.breastLobeDepth;
     const cleavageY = d.torsoBottomY + d.breastLobeDepth * 0.62;
     const peakX = d.breastSpreadX;
 
-    // Right side smoothly wrapping into right breast lobe
     ctx.bezierCurveTo(
       d.waistHalf + 1,
       d.chestSideY + (lobeY - d.chestSideY) * 0.65,
@@ -88,7 +101,6 @@ function buildTorsoPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions
       peakX,
       lobeY
     );
-    // Gentle curved cleavage bridge between breasts
     ctx.bezierCurveTo(
       peakX * 0.52,
       lobeY - 0.5,
@@ -105,7 +117,6 @@ function buildTorsoPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions
       -peakX,
       lobeY
     );
-    // Left breast outer curve up to left ribcage
     ctx.bezierCurveTo(
       -peakX - (d.waistHalf - peakX) * 0.68,
       lobeY + 1,
@@ -118,7 +129,6 @@ function buildTorsoPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions
     const chestFrontY = d.torsoBottomY + d.chestProjection * 0.72;
     const cornerX = d.waistHalf * 0.68;
 
-    // Right ribcage taper into broad front chest
     ctx.bezierCurveTo(
       d.waistHalf - 1,
       d.chestSideY + (chestFrontY - d.chestSideY) * 0.66,
@@ -127,7 +137,6 @@ function buildTorsoPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions
       cornerX,
       chestFrontY
     );
-    // Broad pectoral front rim across sternum
     ctx.bezierCurveTo(
       cornerX * 0.45,
       chestFrontY + 2.5,
@@ -136,7 +145,6 @@ function buildTorsoPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions
       -cornerX,
       chestFrontY
     );
-    // Left chest corner up to left ribcage
     ctx.bezierCurveTo(
       -cornerX - 9,
       chestFrontY - 1,
@@ -147,7 +155,6 @@ function buildTorsoPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions
     );
   }
 
-  // 4. Left Ribcage Side -> Armpit Tuck
   ctx.quadraticCurveTo(
     -d.waistHalf - 1,
     armpitY + 3,
@@ -155,7 +162,6 @@ function buildTorsoPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions
     armpitY + 2
   );
 
-  // 5. Left Deltoid Shoulder Dome -> Upper Deltoid Top
   if (isFemale) {
     ctx.bezierCurveTo(
       -shoulderOuterX - 3,
@@ -176,7 +182,6 @@ function buildTorsoPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions
     );
   }
 
-  // 6. Left Trapezius -> Back Center
   ctx.bezierCurveTo(
     -d.neckHalf - (shoulderTopX - d.neckHalf) * 0.48,
     neckY + (shoulderTopY - neckY) * (isFemale ? 0.62 : 0.45),
@@ -186,37 +191,40 @@ function buildTorsoPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions
     neckY - 4
   );
 
-  // Keep reference to shoulderApexY clean for TypeScript
-  void shoulderApexY;
-
   ctx.closePath();
 }
 
-function renderTorso(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions) {
+function renderTorso(
+  ctx: CanvasRenderingContext2D,
+  d: ComputedBodyDimensions,
+  skin: SkinPalette
+) {
   const isFemale = d.bodyType === 'female';
 
   buildTorsoPath(ctx, d);
   ctx.save();
   ctx.clip();
 
-  // Base warm skin gradient
-  const torsoGrad = ctx.createLinearGradient(0, -d.torsoLen * 0.5, 0, d.torsoBottomY + d.chestProjection + 12);
-  torsoGrad.addColorStop(0, SKIN_MID_SHADOW);
-  torsoGrad.addColorStop(0.32, SKIN_LIGHT);
-  torsoGrad.addColorStop(0.75, SKIN_BASE);
-  torsoGrad.addColorStop(1, SKIN_MID_SHADOW);
+  const torsoGrad = ctx.createLinearGradient(
+    0,
+    -d.torsoLen * 0.5,
+    0,
+    d.torsoBottomY + d.chestProjection + 12
+  );
+  torsoGrad.addColorStop(0, skin.midShadow);
+  torsoGrad.addColorStop(0.32, skin.light);
+  torsoGrad.addColorStop(0.75, skin.base);
+  torsoGrad.addColorStop(1, skin.midShadow);
   ctx.fillStyle = torsoGrad;
   ctx.fillRect(-160, -140, 320, 300);
 
-  // Soft outer rim / deltoid contour shadow
-  ctx.strokeStyle = 'rgba(72, 48, 36, 0.36)';
+  ctx.strokeStyle = 'rgba(32, 20, 14, 0.26)';
   ctx.lineWidth = 12;
   ctx.lineJoin = 'round';
   buildTorsoPath(ctx, d);
   ctx.stroke();
 
-  // Soft painterly deltoid-to-chest collar shading plane
-  ctx.strokeStyle = 'rgba(84, 58, 44, 0.22)';
+  ctx.strokeStyle = 'rgba(42, 26, 18, 0.18)';
   ctx.lineWidth = isFemale ? 5.0 : 6.0;
   ctx.lineCap = 'round';
   for (const sign of [-1, 1] as const) {
@@ -231,15 +239,13 @@ function renderTorso(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions) {
     ctx.stroke();
   }
 
-  // Sculpted Chest / Breast Shading (painterly, soft-edged, matching reference)
   if (isFemale) {
     const lobeY = d.torsoBottomY + d.breastLobeDepth;
     const cleavageY = d.torsoBottomY + d.breastLobeDepth * 0.62;
     const peakX = d.breastSpreadX;
     const breastIntensity = Math.min(1, d.breastLobeDepth / 12.5);
 
-    // Soft sculpted under-breast & central V-cleavage shading
-    ctx.fillStyle = `rgba(68, 46, 35, ${0.22 + breastIntensity * 0.22})`;
+    ctx.fillStyle = `rgba(38, 23, 16, ${0.18 + breastIntensity * 0.20})`;
     ctx.beginPath();
     ctx.moveTo(-d.waistHalf, d.chestSideY);
     ctx.quadraticCurveTo(-peakX, lobeY - 4, 0, cleavageY - 8 - breastIntensity * 3);
@@ -249,12 +255,11 @@ function renderTorso(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions) {
     ctx.closePath();
     ctx.fill();
 
-    // Soft highlight crescent on upper breast mounds
-    ctx.fillStyle = `rgba(176, 140, 114, ${0.14 + breastIntensity * 0.16})`;
+    ctx.fillStyle = `rgba(255, 232, 214, ${0.10 + breastIntensity * 0.12})`;
     for (const sign of [-1, 1] as const) {
       ctx.beginPath();
       ctx.ellipse(
-        sign * peakX * 0.90,
+        sign * peakX * 0.9,
         lobeY - 8 - breastIntensity * 2.5,
         Math.max(8, peakX * 0.56),
         Math.max(5, 4.5 + breastIntensity * 3.5),
@@ -268,19 +273,27 @@ function renderTorso(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions) {
     const chestFrontY = d.torsoBottomY + d.chestProjection * 0.72;
     const pecIntensity = Math.min(1, d.chestContourDepth / 9.5);
 
-    // Soft lower pectoral plane shadow (no harsh thin cartoon line)
-    ctx.fillStyle = `rgba(66, 45, 34, ${0.24 + pecIntensity * 0.24})`;
+    ctx.fillStyle = `rgba(38, 23, 16, ${0.20 + pecIntensity * 0.22})`;
     ctx.beginPath();
     ctx.moveTo(-d.waistHalf * 0.88, chestFrontY - 11 - pecIntensity * 2);
-    ctx.quadraticCurveTo(-d.waistHalf * 0.35, chestFrontY - 8, 0, chestFrontY - 12 - pecIntensity * 2);
-    ctx.quadraticCurveTo(d.waistHalf * 0.35, chestFrontY - 8, d.waistHalf * 0.88, chestFrontY - 11 - pecIntensity * 2);
+    ctx.quadraticCurveTo(
+      -d.waistHalf * 0.35,
+      chestFrontY - 8,
+      0,
+      chestFrontY - 12 - pecIntensity * 2
+    );
+    ctx.quadraticCurveTo(
+      d.waistHalf * 0.35,
+      chestFrontY - 8,
+      d.waistHalf * 0.88,
+      chestFrontY - 11 - pecIntensity * 2
+    );
     ctx.lineTo(d.waistHalf + 4, chestFrontY + 12);
     ctx.lineTo(-d.waistHalf - 4, chestFrontY + 12);
     ctx.closePath();
     ctx.fill();
 
-    // Subtle upper pectoral highlight planes
-    ctx.fillStyle = `rgba(176, 140, 114, ${0.10 + pecIntensity * 0.12})`;
+    ctx.fillStyle = `rgba(255, 232, 214, ${0.08 + pecIntensity * 0.10})`;
     for (const sign of [-1, 1] as const) {
       ctx.beginPath();
       ctx.ellipse(
@@ -297,7 +310,7 @@ function renderTorso(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions) {
   }
 
   // Head cast shadow onto neck/collarbones
-  ctx.fillStyle = 'rgba(26, 17, 13, 0.36)';
+  ctx.fillStyle = 'rgba(20, 13, 9, 0.34)';
   ctx.beginPath();
   ctx.ellipse(
     0,
@@ -312,7 +325,6 @@ function renderTorso(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions) {
 
   ctx.restore();
 
-  // Bold outer dark ink outline
   buildTorsoPath(ctx, d);
   ctx.strokeStyle = INK_COLOR;
   ctx.lineWidth = 5.2;
@@ -322,19 +334,15 @@ function renderTorso(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions) {
 }
 
 function buildHandPath(ctx: CanvasRenderingContext2D, isFemale: boolean) {
-  // Compact clenched floating fist centered around (0,0)
   const w = isFemale ? 9.2 : 10.6;
   const h = isFemale ? 10.8 : 11.8;
 
   ctx.beginPath();
-  ctx.moveTo(0, -h * 0.90);
-  // Outer back of hand
+  ctx.moveTo(0, -h * 0.9);
   ctx.bezierCurveTo(w * 0.96, -h * 0.84, w * 1.06, 0, w * 0.72, h * 0.74);
-  // Knuckle cleft / folded fingers along front
-  ctx.bezierCurveTo(w * 0.44, h * 1.04, w * 0.10, h * 0.90, 0, h * 0.70);
+  ctx.bezierCurveTo(w * 0.44, h * 1.04, w * 0.1, h * 0.9, 0, h * 0.7);
   ctx.bezierCurveTo(-w * 0.14, h * 0.92, -w * 0.56, h * 0.96, -w * 0.78, h * 0.62);
-  // Inner thumb curve
-  ctx.bezierCurveTo(-w * 1.02, h * 0.10, -w * 0.90, -h * 0.82, 0, -h * 0.90);
+  ctx.bezierCurveTo(-w * 1.02, h * 0.1, -w * 0.9, -h * 0.82, 0, -h * 0.9);
   ctx.closePath();
 }
 
@@ -344,7 +352,8 @@ function renderFloatingHand(
   y: number,
   side: -1 | 1,
   scale: number,
-  isFemale: boolean
+  isFemale: boolean,
+  skin: SkinPalette
 ) {
   ctx.save();
   ctx.translate(x, y);
@@ -356,21 +365,19 @@ function renderFloatingHand(
   ctx.clip();
 
   const grad = ctx.createLinearGradient(0, -12, 0, 12);
-  grad.addColorStop(0, SKIN_BASE);
-  grad.addColorStop(0.55, SKIN_LIGHT);
-  grad.addColorStop(1, SKIN_MID_SHADOW);
+  grad.addColorStop(0, skin.base);
+  grad.addColorStop(0.55, skin.light);
+  grad.addColorStop(1, skin.midShadow);
   ctx.fillStyle = grad;
   ctx.fillRect(-18, -18, 36, 36);
 
-  // Subtle folded knuckle shadow
-  ctx.fillStyle = 'rgba(58, 38, 28, 0.34)';
+  ctx.fillStyle = 'rgba(32, 20, 14, 0.28)';
   ctx.beginPath();
   ctx.ellipse(-1.5, 6.5, 6.5, 4.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.restore();
 
-  // Keep ink outline thickness crisp regardless of hand scaling
   buildHandPath(ctx, isFemale);
   ctx.strokeStyle = INK_COLOR;
   ctx.lineWidth = 4.6 / Math.max(0.75, scale);
@@ -381,8 +388,12 @@ function renderFloatingHand(
   ctx.restore();
 }
 
-function buildHeadPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions) {
-  const cy = d.headCenterY;
+function buildHeadPath(
+  ctx: CanvasRenderingContext2D,
+  d: ComputedBodyDimensions,
+  centerY: number = d.headCenterY
+) {
+  const cy = centerY;
   const hw = d.headHalfW;
   const topY = cy - d.headBackLen;
   const frontY = cy + d.headFrontLen;
@@ -390,9 +401,7 @@ function buildHeadPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions)
   const noseStartY = frontY - 4.8;
 
   ctx.beginPath();
-  // Top crown of skull
   ctx.moveTo(0, topY);
-  // Right temple & cheek (smooth oval egg profile)
   ctx.bezierCurveTo(
     hw * 0.76,
     topY,
@@ -401,7 +410,6 @@ function buildHeadPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions)
     hw,
     cy - 1
   );
-  // Right jaw taper down toward nose/chin tip
   ctx.bezierCurveTo(
     hw * 0.96,
     cy + d.headFrontLen * 0.46,
@@ -410,9 +418,7 @@ function buildHeadPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions)
     jawW * 0.24,
     noseStartY
   );
-  // Subtle rounded forward nose tip bump
   ctx.quadraticCurveTo(0, frontY + 1.8, -jawW * 0.24, noseStartY);
-  // Left jaw taper
   ctx.bezierCurveTo(
     -jawW * 0.64,
     noseStartY - 2.5,
@@ -421,7 +427,6 @@ function buildHeadPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions)
     -hw,
     cy - 1
   );
-  // Left temple back to crown
   ctx.bezierCurveTo(
     -hw * 1.05,
     cy - d.headBackLen * 0.42,
@@ -433,21 +438,27 @@ function buildHeadPath(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions)
   ctx.closePath();
 }
 
-function renderHead(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions) {
-  buildHeadPath(ctx, d);
+export function renderHeadLayer(
+  ctx: CanvasRenderingContext2D,
+  d: ComputedBodyDimensions,
+  skin: SkinPalette,
+  centerY: number = d.headCenterY,
+  _appearance?: CharacterAppearanceConfig,
+  _appearanceCatalog?: AppearanceDataCatalog
+) {
+  buildHeadPath(ctx, d, centerY);
   ctx.save();
   ctx.clip();
 
-  const cy = d.headCenterY;
+  const cy = centerY;
   const topY = cy - d.headBackLen;
   const frontY = cy + d.headFrontLen;
 
-  // Directional top-down head shading matching reference images
   const headGrad = ctx.createLinearGradient(0, topY, 0, frontY + 2);
-  headGrad.addColorStop(0, SKIN_LIGHT);
-  headGrad.addColorStop(0.55, SKIN_BASE);
-  headGrad.addColorStop(0.84, SKIN_MID_SHADOW);
-  headGrad.addColorStop(1, SKIN_DEEP_SHADOW);
+  headGrad.addColorStop(0, skin.light);
+  headGrad.addColorStop(0.55, skin.base);
+  headGrad.addColorStop(0.84, skin.midShadow);
+  headGrad.addColorStop(1, skin.deepShadow);
   ctx.fillStyle = headGrad;
   ctx.fillRect(
     -d.headHalfW - 8,
@@ -456,8 +467,7 @@ function renderHead(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions) {
     d.headBackLen + d.headFrontLen + 20
   );
 
-  // Subtle brow/face-plane shadow arc toward nose
-  ctx.fillStyle = 'rgba(54, 36, 27, 0.24)';
+  ctx.fillStyle = 'rgba(28, 17, 12, 0.22)';
   ctx.beginPath();
   ctx.ellipse(
     0,
@@ -470,8 +480,7 @@ function renderHead(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions) {
   );
   ctx.fill();
 
-  // Subtle top crown highlight
-  ctx.fillStyle = 'rgba(182, 146, 120, 0.16)';
+  ctx.fillStyle = 'rgba(255, 232, 214, 0.12)';
   ctx.beginPath();
   ctx.ellipse(
     0,
@@ -484,21 +493,31 @@ function renderHead(ctx: CanvasRenderingContext2D, d: ComputedBodyDimensions) {
   );
   ctx.fill();
 
-  // Subtle nose-bridge shading contour at front edge
-  ctx.fillStyle = 'rgba(164, 128, 104, 0.20)';
+  ctx.fillStyle = 'rgba(255, 224, 200, 0.14)';
   ctx.beginPath();
   ctx.ellipse(0, frontY - 4.2, 3.2, 4.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.restore();
 
-  // Bold dark ink outline
-  buildHeadPath(ctx, d);
+  buildHeadPath(ctx, d, centerY);
   ctx.strokeStyle = INK_COLOR;
   ctx.lineWidth = 5.2;
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.stroke();
+}
+
+export function renderTorsoAndHandsLayer(
+  ctx: CanvasRenderingContext2D,
+  d: ComputedBodyDimensions,
+  skin: SkinPalette
+) {
+  renderTorso(ctx, d, skin);
+
+  const isFemale = d.bodyType === 'female';
+  renderFloatingHand(ctx, -d.handOffsetX, d.handOffsetY, -1, d.handScale, isFemale, skin);
+  renderFloatingHand(ctx, d.handOffsetX, d.handOffsetY, 1, d.handScale, isFemale, skin);
 }
 
 export function renderTopDownBody(
@@ -509,15 +528,17 @@ export function renderTopDownBody(
   options: RenderCharacterOptions
 ) {
   const dims = computeBodyDimensions(config);
+  const skin = resolveSkinPalette(options.appearance, options.appearanceCatalog);
   const zoom = options.zoom ?? 2.05;
   const cx = width * 0.5;
   const cy = height * 0.5;
+  const headAngle = options.headAngle ?? options.facingAngle;
 
   ctx.save();
   ctx.translate(cx, cy);
   ctx.scale(zoom, zoom);
 
-  // Soft circular ground shadow (matching reference aesthetic)
+  // Soft circular ground shadow
   ctx.save();
   const groundR = Math.max(dims.shadowRadiusX, dims.shadowRadiusY);
   ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
@@ -526,33 +547,16 @@ export function renderTopDownBody(
   ctx.fill();
   ctx.restore();
 
-  // Rotate local character space so facingAngle = +PI/2 points straight downward (+Y)
+  // Torso & hands rotated to body facingAngle
+  ctx.save();
   ctx.rotate(options.facingAngle - Math.PI / 2);
+  renderTorsoAndHandsLayer(ctx, dims, skin);
 
-  // 1. Torso & Shoulder Caps (single unified silhouette, no forearms/legs/feet)
-  renderTorso(ctx, dims);
-
-  // 2. Floating Hands (left and right)
-  const isFemale = dims.bodyType === 'female';
-  renderFloatingHand(
-    ctx,
-    -dims.handOffsetX,
-    dims.handOffsetY,
-    -1,
-    dims.handScale,
-    isFemale
-  );
-  renderFloatingHand(
-    ctx,
-    dims.handOffsetX,
-    dims.handOffsetY,
-    1,
-    dims.handScale,
-    isFemale
-  );
-
-  // 3. Head on top of neck/upper chest
-  renderHead(ctx, dims);
+  // Pivot to neck anchor for independent head rotation toward headAngle
+  ctx.translate(0, dims.headCenterY);
+  ctx.rotate(headAngle - options.facingAngle);
+  renderHeadLayer(ctx, dims, skin, 0, options.appearance, options.appearanceCatalog);
+  ctx.restore();
 
   ctx.restore();
 }
