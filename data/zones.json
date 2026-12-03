@@ -9,6 +9,7 @@
       },
       "width": 1600,
       "height": 1200,
+      "defaultSeason": "summer",
       "spawn": {
         "x": 800,
         "y": 600,
@@ -115,7 +116,8 @@
           "trunkRadius": 27,
           "canopyRadius": 94,
           "seed": 1041,
-          "rotation": 0.25
+          "rotation": 0.25,
+          "winterBare": false
         },
         {
           "id": "pine_west_medium",
@@ -125,7 +127,8 @@
           "trunkRadius": 19,
           "canopyRadius": 66,
           "seed": 2087,
-          "rotation": -0.4
+          "rotation": -0.4,
+          "winterBare": true
         },
         {
           "id": "pine_northwest_large",
@@ -135,7 +138,8 @@
           "trunkRadius": 29,
           "canopyRadius": 98,
           "seed": 3193,
-          "rotation": 1.1
+          "rotation": 1.1,
+          "winterBare": false
         },
         {
           "id": "pine_north_young",
@@ -145,7 +149,8 @@
           "trunkRadius": 13,
           "canopyRadius": 44,
           "seed": 4421,
-          "rotation": 0.65
+          "rotation": 0.65,
+          "winterBare": true
         },
         {
           "id": "pine_northeast_medium",
@@ -155,7 +160,8 @@
           "trunkRadius": 20,
           "canopyRadius": 68,
           "seed": 5509,
-          "rotation": -1.25
+          "rotation": -1.25,
+          "winterBare": false
         },
         {
           "id": "pine_southeast_giant",
@@ -165,7 +171,8 @@
           "trunkRadius": 31,
           "canopyRadius": 102,
           "seed": 6637,
-          "rotation": 2.15
+          "rotation": 2.15,
+          "winterBare": true
         },
         {
           "id": "pine_south_medium",
@@ -175,7 +182,8 @@
           "trunkRadius": 18,
           "canopyRadius": 62,
           "seed": 7719,
-          "rotation": -0.85
+          "rotation": -0.85,
+          "winterBare": false
         },
         {
           "id": "pine_southwest_large",
@@ -185,7 +193,8 @@
           "trunkRadius": 25,
           "canopyRadius": 88,
           "seed": 8831,
-          "rotation": 1.7
+          "rotation": 1.7,
+          "winterBare": true
         },
         {
           "id": "pine_far_east_young",
@@ -195,7 +204,8 @@
           "trunkRadius": 12,
           "canopyRadius": 40,
           "seed": 9157,
-          "rotation": 0.9
+          "rotation": 0.9,
+          "winterBare": false
         },
         {
           "id": "pine_clearing_edge_young",
@@ -205,7 +215,8 @@
           "trunkRadius": 14,
           "canopyRadius": 48,
           "seed": 9823,
-          "rotation": -0.15
+          "rotation": -0.15,
+          "winterBare": true
         },
         {
           "id": "pine_deep_north_large",
@@ -215,7 +226,290 @@
           "trunkRadius": 26,
           "canopyRadius": 90,
           "seed": 1123,
-          "rotation": 2.6
+          "rotation": 2.6,
+          "winterBare": false
+        }
+      ],
+      "props": [
+        {
+          "id": "prop_fallen_log_west",
+          "sprite": "log_moss_a",
+          "x": 585,
+          "y": 705,
+          "scale": 0.44,
+          "rotation": -0.32,
+          "layer": "mid"
+        },
+        {
+          "id": "prop_fallen_log_northeast",
+          "sprite": "log_moss_b",
+          "x": 1045,
+          "y": 430,
+          "scale": 0.45,
+          "rotation": 0.48,
+          "layer": "mid"
+        },
+        {
+          "id": "prop_hollow_log_south",
+          "sprite": "log_hollow",
+          "x": 745,
+          "y": 875,
+          "scale": 0.42,
+          "rotation": 0.14,
+          "layer": "mid"
+        },
+        {
+          "id": "prop_small_log_north",
+          "sprite": "log_small",
+          "x": 815,
+          "y": 415,
+          "scale": 0.42,
+          "rotation": -0.22,
+          "layer": "mid"
+        },
+        {
+          "id": "prop_stump_east",
+          "sprite": "stump_a",
+          "x": 1105,
+          "y": 605,
+          "scale": 0.44,
+          "rotation": 0.35,
+          "layer": "mid"
+        },
+        {
+          "id": "prop_stump_north",
+          "sprite": "stump_b",
+          "x": 695,
+          "y": 335,
+          "scale": 0.42,
+          "rotation": -0.5,
+          "layer": "mid"
+        },
+        {
+          "id": "prop_boulder_south",
+          "sprite": "boulder_a",
+          "x": 612,
+          "y": 788,
+          "scale": 0.46,
+          "rotation": 0.28,
+          "layer": "mid"
+        },
+        {
+          "id": "prop_boulder_east",
+          "sprite": "boulder_b",
+          "x": 1088,
+          "y": 738,
+          "scale": 0.44,
+          "rotation": -0.42,
+          "layer": "mid"
+        },
+        {
+          "id": "prop_boulder_cluster_nw",
+          "sprite": "boulder_cluster",
+          "x": 525,
+          "y": 475,
+          "scale": 0.45,
+          "rotation": 0.6,
+          "layer": "mid"
+        },
+        {
+          "id": "prop_rocks_clearing",
+          "sprite": "rocks_scatter",
+          "x": 910,
+          "y": 745,
+          "scale": 0.42,
+          "rotation": 0.18,
+          "layer": "ground"
+        },
+        {
+          "id": "prop_mushrooms_log",
+          "sprite": "mushrooms_a",
+          "x": 638,
+          "y": 686,
+          "scale": 0.42,
+          "rotation": -0.1,
+          "layer": "ground"
+        },
+        {
+          "id": "prop_mushrooms_stump",
+          "sprite": "mushrooms_b",
+          "x": 1072,
+          "y": 584,
+          "scale": 0.42,
+          "rotation": 0.12,
+          "layer": "ground"
+        },
+        {
+          "id": "prop_bush_nw_edge",
+          "sprite": "bush_forest",
+          "x": 625,
+          "y": 585,
+          "scale": 0.46,
+          "rotation": 0.4,
+          "layer": "mid",
+          "seasonSprites": {
+            "spring": "bush_olive",
+            "autumn": "bush_autumn",
+            "winter": "bush_winter",
+            "winter_snow": "dead_bush_a"
+          }
+        },
+        {
+          "id": "prop_bush_ne_edge",
+          "sprite": "bush_teal",
+          "x": 945,
+          "y": 475,
+          "scale": 0.45,
+          "rotation": -0.7,
+          "layer": "mid",
+          "seasonSprites": {
+            "spring": "bush_olive",
+            "autumn": "bush_dry_gold",
+            "winter": "dead_bush_a",
+            "winter_snow": "bush_winter"
+          }
+        },
+        {
+          "id": "prop_bush_south_edge",
+          "sprite": "bush_forest",
+          "x": 815,
+          "y": 768,
+          "scale": 0.48,
+          "rotation": 1.15,
+          "layer": "mid",
+          "seasonSprites": {
+            "spring": "bush_olive",
+            "autumn": "bush_autumn",
+            "winter": "bush_winter",
+            "winter_snow": "dead_bush_a"
+          }
+        },
+        {
+          "id": "prop_bush_far_west",
+          "sprite": "bush_teal",
+          "x": 455,
+          "y": 570,
+          "scale": 0.48,
+          "rotation": 0.22,
+          "layer": "mid",
+          "seasonSprites": {
+            "spring": "bush_olive",
+            "autumn": "bush_autumn",
+            "winter": "dead_bush_a",
+            "winter_snow": "bush_winter"
+          }
+        },
+        {
+          "id": "prop_fern_west",
+          "sprite": "fern_a",
+          "x": 698,
+          "y": 642,
+          "scale": 0.4,
+          "rotation": 0.75,
+          "layer": "ground",
+          "seasonSprites": {
+            "autumn": "leaves_autumn",
+            "winter": "leaves_dry",
+            "winter_snow": "leaves_dry"
+          }
+        },
+        {
+          "id": "prop_fern_east",
+          "sprite": "fern_a",
+          "x": 905,
+          "y": 532,
+          "scale": 0.38,
+          "rotation": -0.95,
+          "layer": "ground",
+          "seasonSprites": {
+            "autumn": "leaves_autumn",
+            "winter": "leaves_dry",
+            "winter_snow": "leaves_dry"
+          }
+        },
+        {
+          "id": "prop_leaves_north",
+          "sprite": "leaves_green",
+          "x": 770,
+          "y": 485,
+          "scale": 0.44,
+          "rotation": 0.45,
+          "layer": "ground",
+          "seasonSprites": {
+            "autumn": "leaves_autumn",
+            "winter": "leaves_dry",
+            "winter_snow": "leaves_dry"
+          }
+        },
+        {
+          "id": "prop_leaves_east",
+          "sprite": "leaves_green",
+          "x": 995,
+          "y": 685,
+          "scale": 0.45,
+          "rotation": -0.6,
+          "layer": "ground",
+          "seasonSprites": {
+            "autumn": "leaves_autumn",
+            "winter": "leaves_dry",
+            "winter_snow": "leaves_dry"
+          }
+        },
+        {
+          "id": "prop_grass_sw",
+          "sprite": "grass_green",
+          "x": 725,
+          "y": 715,
+          "scale": 0.38,
+          "rotation": 0.12,
+          "layer": "ground",
+          "seasonSprites": {
+            "autumn": "grass_dry",
+            "winter": "grass_dry",
+            "winter_snow": "grass_dry"
+          }
+        },
+        {
+          "id": "prop_grass_ne",
+          "sprite": "grass_green",
+          "x": 872,
+          "y": 462,
+          "scale": 0.38,
+          "rotation": -0.25,
+          "layer": "ground",
+          "seasonSprites": {
+            "autumn": "grass_dry",
+            "winter": "grass_dry",
+            "winter_snow": "grass_dry"
+          }
+        },
+        {
+          "id": "prop_clover_center_edge",
+          "sprite": "clover_green",
+          "x": 885,
+          "y": 635,
+          "scale": 0.36,
+          "rotation": 0.9,
+          "layer": "ground",
+          "seasonSprites": {
+            "autumn": "leaves_dry",
+            "winter": "leaves_dry",
+            "winter_snow": "leaves_dry"
+          }
+        },
+        {
+          "id": "prop_herb_wall",
+          "sprite": "herb_clump",
+          "x": 635,
+          "y": 452,
+          "scale": 0.4,
+          "rotation": -0.35,
+          "layer": "ground",
+          "seasonSprites": {
+            "autumn": "leaves_autumn",
+            "winter": "leaves_dry",
+            "winter_snow": "leaves_dry"
+          }
         }
       ]
     }

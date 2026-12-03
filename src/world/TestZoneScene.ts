@@ -11,18 +11,39 @@ import {
   renderTreeGroundShadow,
   renderWoodTrunk,
 } from '../game/treeRenderer';
-import { AppearanceDataCatalog, ZoneDef, ZoneTreeDef } from '../game/dataValidator';
+import {
+  PROP_SPRITE_CROPS,
+  PROP_SPRITE_SHEET_PATH,
+  PropSpriteId,
+  resolveSeasonalPropSpriteId,
+  stripWhiteBackgroundFromRgba,
+} from '../game/propSprites';
+import {
+  AppearanceDataCatalog,
+  TreeSeasonId,
+  ZoneDef,
+  ZonePropDef,
+  ZoneTreeDef,
+} from '../game/dataValidator';
 import { GameEventBus, WorldStateUpdatedEvent } from '../game/events';
 
 const TORSO_TEX_KEY = 'strandkin-player-torso';
 const HEAD_TEX_KEY = 'strandkin-player-head';
+const PROP_SHEET_TEX_KEY = 'strandkin-prop-sheet';
+const PROP_TEX_PAD = 8;
 const WORLD_SPRITE_SCALE = 0.56;
 const TREE_BAKE_SCALE = 2;
 
 interface RenderedTreeVisual {
   def: ZoneTreeDef;
+  shadowSprite: Phaser.GameObjects.Image;
   canopySprite: Phaser.GameObjects.Image;
   alpha: number;
+}
+
+interface RenderedPropVisual {
+  def: ZonePropDef;
+  sprite: Phaser.GameObjects.Image;
 }
 
 export interface TestZoneSceneConfig {
@@ -44,6 +65,7 @@ export class TestZoneScene extends Phaser.Scene {
   private shadowEllipse!: Phaser.GameObjects.Ellipse;
   private cameraTarget!: Phaser.GameObjects.Rectangle;
   private treeVisuals: RenderedTreeVisual[] = [];
+  private propVisuals: RenderedPropVisual[] = [];
 
   private keys!: {
     W: Phaser.Input.Keyboard.Key;
@@ -53,15 +75,18 @@ export class TestZoneScene extends Phaser.Scene {
   };
 
   private inputEnabled = true;
+  private currentSeason: TreeSeasonId;
   private currentX: number;
   private currentY: number;
   private headAngle: number;
   private bodyAngle: number;
   private unsubState: (() => void) | null = null;
+  private unsubSeason: (() => void) | null = null;
 
   constructor(cfg: TestZoneSceneConfig) {
     super({ key: 'TestZoneScene' });
     this.cfg = cfg;
+    this.currentSeason = cfg.zone.defaultSeason;
     this.currentX = cfg.initialPosition.x;
     this.currentY = cfg.initialPosition.y;
     this.headAngle = cfg.initialPosition.facingAngle;
@@ -70,6 +95,195 @@ export class TestZoneScene extends Phaser.Scene {
 
   setInputEnabled(enabled: boolean): void {
     this.inputEnabled = enabled;
+  }
+
+  preload(): void {
+    if (!this.textures.exists(PROP_SHEET_TEX_KEY)) {
+      this.load.image(PROP_SHEET_TEX_KEY, PROP_SPRITE_SHEET_PATH);
+    }
+  }
+
+  private getShadowTextureKey(tree: ZoneTreeDef, season: TreeSeasonId): string {
+    const isBare = (season === 'winter' || season === 'winter_snow') && tree.winterBare;
+    return `strandkin-tree-shadow-${tree.id}-${isBare ? 'bare' : 'full'}`;
+  }
+
+  private getCanopyTextureKey(tree: ZoneTreeDef, season: TreeSeasonId): string {
+    return `strandkin-tree-canopy-${tree.id}-${season}`;
+  }
+
+  private ensureSeasonalTreeTextures(
+    tree: ZoneTreeDef,
+    season: TreeSeasonId
+  ): { shadowKey: string; canopyKey: string } {
+    const isBare = (season === 'winter' || season === 'winter_snow') && tree.winterBare;
+    const shadowKey = this.getShadowTextureKey(tree, season);
+    if (!this.textures.exists(shadowKey)) {
+      const shadowLogicalSize = Math.ceil(tree.canopyRadius * 2.6);
+      const shadowTex = this.textures.createCanvas(
+        shadowKey,
+        shadowLogicalSize * TREE_BAKE_SCALE,
+        shadowLogicalSize * TREE_BAKE_SCALE
+      );
+      if (shadowTex) {
+        const ctx = shadowTex.context;
+        ctx.clearRect(
+          0,
+          0,
+          shadowLogicalSize * TREE_BAKE_SCALE,
+          shadowLogicalSize * TREE_BAKE_SCALE
+        );
+        ctx.save();
+        ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
+        ctx.translate(shadowLogicalSize / 2, shadowLogicalSize / 2);
+        renderTreeGroundShadow(ctx, tree.canopyRadius, isBare);
+        ctx.restore();
+        shadowTex.refresh();
+      }
+    }
+
+    const canopyKey = this.getCanopyTextureKey(tree, season);
+    if (!this.textures.exists(canopyKey)) {
+      const canopyLogicalSize = Math.ceil(tree.canopyRadius * 2.45);
+      const canopyTex = this.textures.createCanvas(
+        canopyKey,
+        canopyLogicalSize * TREE_BAKE_SCALE,
+        canopyLogicalSize * TREE_BAKE_SCALE
+      );
+      if (canopyTex) {
+        const ctx = canopyTex.context;
+        ctx.clearRect(
+          0,
+          0,
+          canopyLogicalSize * TREE_BAKE_SCALE,
+          canopyLogicalSize * TREE_BAKE_SCALE
+        );
+        ctx.save();
+        ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
+        ctx.translate(canopyLogicalSize / 2, canopyLogicalSize / 2);
+        renderPineCanopy(ctx, tree.canopyRadius, tree.variant, tree.seed, {
+          season,
+          winterBare: tree.winterBare,
+          trunkRadius: tree.trunkRadius,
+        });
+        ctx.restore();
+        canopyTex.refresh();
+      }
+    }
+
+    return { shadowKey, canopyKey };
+  }
+
+  private ensurePropTexture(spriteId: PropSpriteId): string | null {
+    const texKey = `strandkin-prop-${spriteId}`;
+    if (this.textures.exists(texKey)) {
+      return texKey;
+    }
+
+    if (!this.textures.exists(PROP_SHEET_TEX_KEY)) {
+      return null;
+    }
+    const sourceImg = this.textures.get(PROP_SHEET_TEX_KEY).getSourceImage() as
+      | HTMLImageElement
+      | HTMLCanvasElement
+      | undefined;
+    if (!sourceImg) {
+      return null;
+    }
+
+    const crop = PROP_SPRITE_CROPS[spriteId];
+    const texW = crop.sw + PROP_TEX_PAD * 2;
+    const texH = crop.sh + PROP_TEX_PAD * 2;
+    const propTex = this.textures.createCanvas(texKey, texW, texH);
+    if (!propTex) {
+      return null;
+    }
+
+    const ctx = propTex.context;
+    ctx.clearRect(0, 0, texW, texH);
+    ctx.drawImage(
+      sourceImg,
+      crop.sx,
+      crop.sy,
+      crop.sw,
+      crop.sh,
+      PROP_TEX_PAD,
+      PROP_TEX_PAD,
+      crop.sw,
+      crop.sh
+    );
+
+    const imgData = ctx.getImageData(0, 0, texW, texH);
+    stripWhiteBackgroundFromRgba(imgData.data, texW, texH);
+    ctx.putImageData(imgData, 0, 0);
+
+    // Subtle soft ground shadow under raised props (logs, stumps, boulders, bushes)
+    if (crop.defaultLayer === 'mid' && typeof document !== 'undefined') {
+      const silCanvas = document.createElement('canvas');
+      silCanvas.width = texW;
+      silCanvas.height = texH;
+      const silCtx = silCanvas.getContext('2d');
+      if (silCtx) {
+        silCtx.drawImage(propTex.canvas, 0, 0);
+        silCtx.globalCompositeOperation = 'source-in';
+        silCtx.fillStyle = '#000000';
+        silCtx.fillRect(0, 0, texW, texH);
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-over';
+        ctx.globalAlpha = 0.24;
+        ctx.drawImage(silCanvas, -3, 5);
+        ctx.globalAlpha = 0.14;
+        ctx.drawImage(silCanvas, -5, 7);
+        ctx.restore();
+      }
+    }
+
+    propTex.refresh();
+    return texKey;
+  }
+
+  private buildPropLayers(): void {
+    this.propVisuals = [];
+    for (const prop of this.cfg.zone.props) {
+      const spriteId = resolveSeasonalPropSpriteId(
+        prop.sprite,
+        prop.seasonSprites,
+        this.currentSeason
+      );
+      const texKey = this.ensurePropTexture(spriteId);
+      if (!texKey) continue;
+
+      const depth = prop.layer === 'ground' ? 3 : 6;
+      const sprite = this.add
+        .image(prop.x, prop.y, texKey)
+        .setScale(prop.scale)
+        .setRotation(prop.rotation)
+        .setDepth(depth);
+
+      this.propVisuals.push({ def: prop, sprite });
+    }
+  }
+
+  private applySeasonToTrees(season: TreeSeasonId): void {
+    this.currentSeason = season;
+    for (const tv of this.treeVisuals) {
+      const { shadowKey, canopyKey } = this.ensureSeasonalTreeTextures(tv.def, season);
+      tv.shadowSprite.setTexture(shadowKey);
+      tv.canopySprite.setTexture(canopyKey);
+    }
+    for (const pv of this.propVisuals) {
+      const nextSpriteId = resolveSeasonalPropSpriteId(
+        pv.def.sprite,
+        pv.def.seasonSprites,
+        season
+      );
+      const nextKey = this.ensurePropTexture(nextSpriteId);
+      if (nextKey && pv.sprite.texture.key !== nextKey) {
+        pv.sprite.setTexture(nextKey);
+      }
+    }
+    this.cfg.bus.emit('world:seasonChanged', { season });
   }
 
   private bakeCharacterTextures(): void {
@@ -119,87 +333,44 @@ export class TestZoneScene extends Phaser.Scene {
   private buildTreeLayers(): void {
     this.treeVisuals = [];
     for (const tree of this.cfg.zone.trees) {
-      const shadowKey = `strandkin-tree-shadow-${tree.id}`;
       const trunkKey = `strandkin-tree-trunk-${tree.id}`;
-      const canopyKey = `strandkin-tree-canopy-${tree.id}`;
-
-      if (this.textures.exists(shadowKey)) this.textures.remove(shadowKey);
-      if (this.textures.exists(trunkKey)) this.textures.remove(trunkKey);
-      if (this.textures.exists(canopyKey)) this.textures.remove(canopyKey);
-
-      const shadowLogicalSize = Math.ceil(tree.canopyRadius * 2.6);
-      const shadowTex = this.textures.createCanvas(
-        shadowKey,
-        shadowLogicalSize * TREE_BAKE_SCALE,
-        shadowLogicalSize * TREE_BAKE_SCALE
-      );
-      if (shadowTex) {
-        const ctx = shadowTex.context;
-        ctx.clearRect(
-          0,
-          0,
-          shadowLogicalSize * TREE_BAKE_SCALE,
-          shadowLogicalSize * TREE_BAKE_SCALE
-        );
-        ctx.save();
-        ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
-        ctx.translate(shadowLogicalSize / 2, shadowLogicalSize / 2);
-        renderTreeGroundShadow(ctx, tree.canopyRadius);
-        ctx.restore();
-        shadowTex.refresh();
-      }
-      this.add
-        .image(tree.x - 6, tree.y + 8, shadowKey)
-        .setScale(1 / TREE_BAKE_SCALE)
-        .setDepth(4);
-
-      const trunkLogicalSize = Math.ceil(tree.trunkRadius * 3.4);
-      const trunkTex = this.textures.createCanvas(
-        trunkKey,
-        trunkLogicalSize * TREE_BAKE_SCALE,
-        trunkLogicalSize * TREE_BAKE_SCALE
-      );
-      if (trunkTex) {
-        const ctx = trunkTex.context;
-        ctx.clearRect(
-          0,
-          0,
+      if (!this.textures.exists(trunkKey)) {
+        const trunkLogicalSize = Math.ceil(tree.trunkRadius * 3.4);
+        const trunkTex = this.textures.createCanvas(
+          trunkKey,
           trunkLogicalSize * TREE_BAKE_SCALE,
           trunkLogicalSize * TREE_BAKE_SCALE
         );
-        ctx.save();
-        ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
-        ctx.translate(trunkLogicalSize / 2, trunkLogicalSize / 2);
-        renderWoodTrunk(ctx, tree.trunkRadius, tree.seed);
-        ctx.restore();
-        trunkTex.refresh();
+        if (trunkTex) {
+          const ctx = trunkTex.context;
+          ctx.clearRect(
+            0,
+            0,
+            trunkLogicalSize * TREE_BAKE_SCALE,
+            trunkLogicalSize * TREE_BAKE_SCALE
+          );
+          ctx.save();
+          ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
+          ctx.translate(trunkLogicalSize / 2, trunkLogicalSize / 2);
+          renderWoodTrunk(ctx, tree.trunkRadius, tree.seed);
+          ctx.restore();
+          trunkTex.refresh();
+        }
       }
       this.add
         .image(tree.x, tree.y, trunkKey)
         .setScale(1 / TREE_BAKE_SCALE)
         .setDepth(5);
 
-      const canopyLogicalSize = Math.ceil(tree.canopyRadius * 2.45);
-      const canopyTex = this.textures.createCanvas(
-        canopyKey,
-        canopyLogicalSize * TREE_BAKE_SCALE,
-        canopyLogicalSize * TREE_BAKE_SCALE
+      const { shadowKey, canopyKey } = this.ensureSeasonalTreeTextures(
+        tree,
+        this.currentSeason
       );
-      if (canopyTex) {
-        const ctx = canopyTex.context;
-        ctx.clearRect(
-          0,
-          0,
-          canopyLogicalSize * TREE_BAKE_SCALE,
-          canopyLogicalSize * TREE_BAKE_SCALE
-        );
-        ctx.save();
-        ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
-        ctx.translate(canopyLogicalSize / 2, canopyLogicalSize / 2);
-        renderPineCanopy(ctx, tree.canopyRadius, tree.variant, tree.seed);
-        ctx.restore();
-        canopyTex.refresh();
-      }
+
+      const shadowSprite = this.add
+        .image(tree.x - 6, tree.y + 8, shadowKey)
+        .setScale(1 / TREE_BAKE_SCALE)
+        .setDepth(4);
 
       const canopySprite = this.add
         .image(tree.x, tree.y, canopyKey)
@@ -209,6 +380,7 @@ export class TestZoneScene extends Phaser.Scene {
 
       this.treeVisuals.push({
         def: tree,
+        shadowSprite,
         canopySprite,
         alpha: 1,
       });
@@ -261,6 +433,7 @@ export class TestZoneScene extends Phaser.Scene {
 
     this.input.setDefaultCursor('crosshair');
     this.buildZoneGraphics();
+    this.buildPropLayers();
     this.buildTreeLayers();
     this.bakeCharacterTextures();
 
@@ -313,12 +486,22 @@ export class TestZoneScene extends Phaser.Scene {
       }
     );
 
+    this.unsubSeason = this.cfg.bus.on(
+      'world:seasonChangeRequested',
+      ({ season }) => {
+        this.applySeasonToTrees(season);
+      }
+    );
+
     this.syncVisualTransforms(0.016);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.unsubState?.();
       this.unsubState = null;
+      this.unsubSeason?.();
+      this.unsubSeason = null;
       this.treeVisuals = [];
+      this.propVisuals = [];
     });
   }
 
@@ -344,7 +527,11 @@ export class TestZoneScene extends Phaser.Scene {
         this.currentY - treeVisual.def.y
       );
       const isUnderCanopy = dist < treeVisual.def.canopyRadius + canopyTriggerPad;
-      const targetAlpha = isUnderCanopy ? 0.34 : 1;
+      const isBare =
+        (this.currentSeason === 'winter' || this.currentSeason === 'winter_snow') &&
+        treeVisual.def.winterBare;
+      const underAlpha = isBare ? 0.42 : 0.34;
+      const targetAlpha = isUnderCanopy ? underAlpha : 1;
       treeVisual.alpha += (targetAlpha - treeVisual.alpha) * fadeBlend;
       treeVisual.canopySprite.setAlpha(treeVisual.alpha);
     }

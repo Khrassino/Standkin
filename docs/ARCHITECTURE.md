@@ -39,7 +39,7 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 - `data/presets.json`
   - Os 6 presets de identidade (`entusiasta`, `jornalista`, `militar`, `engenheiro`, `pesquisador`, `cacador`), cada um com história detalhada (`story`), objetivo inicial (`objective`), `flags` base e `extraConfig` (configurações extras específicas de cada identidade com `originLabel`, `summary` e `options[]` com flags próprias).
 - `data/zones.json`
-  - Definição das zonas jogáveis (iniciando com `test_zone`): dimensões do mundo, ponto de nascimento (`spawn`), paleta visual de terreno, obstáculos/marcos de colisão e árvores (`trees[]` com variante de conífera, `trunkRadius`, `canopyRadius`, `seed` e `rotation`).
+  - Definição das zonas jogáveis (iniciando com `test_zone`): dimensões do mundo, ponto de nascimento (`spawn`), paleta visual de terreno, obstáculos/marcos de colisão, árvores (`trees[]` com variante de conífera, `trunkRadius`, `canopyRadius`, `seed` e `rotation`) e objetos decorativos de solo (`props[]` extraídos da folha de sprites em `/assets/aistudio/Sprites_cef24b53.png`).
 - `src/data/difficulties.ts` & `src/data/rules.ts`
   - Definições existentes de presets de dificuldade (`normal`, `punitivo`, `severo`) e regras adicionais (`Morte`, `Itens ao morrer`, `Salvamento`).
 
@@ -57,7 +57,9 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 - `src/game/characterRenderer.ts`
   - Renderizador Canvas 2D top-down compartilhado (`renderTopDownBody`, `renderTorsoAndHandsLayer`, `renderHeadLayer`) desenhando exclusivamente a anatomia limpa + tom de pele e rotação independente da cabeça (sem desenhar cabelos, pelos faciais, roupas ou acessórios esteticamente por enquanto).
 - `src/game/treeRenderer.ts`
-  - Renderizador Canvas 2D procedural para coníferas top-down (`renderTreeGroundShadow`, `renderWoodTrunk`, `renderPineCanopy`) com 5 paletas/texturas de copa (`forest_pine`, `olive_pine`, `spruce_teal`, `sage_conifer`, `emerald_pine`), contorno em tinta escura, acículos radiais e troncos redondos de madeira proporcionais com casca, raízes e anéis de crescimento.
+  - Renderizador Canvas 2D procedural para coníferas top-down (`renderTreeGroundShadow`, `renderWoodTrunk`, `renderPineCanopy`, `renderBareBranchCrown`) com 5 variações sazonais (`spring` com pontas claras, `summer`, `autumn`, `winter` e `winter_snow` com neve sobre copas e galhos sem folhas) em 5 paletas/texturas, galhos secos expostos no outono/inverno, copas sem folhas para `winterBare` e troncos redondos de madeira proporcionais com casca, raízes e anéis de crescimento.
+- `src/game/propSprites.ts`
+  - Catálogo de recortes verificados de `/assets/aistudio/Sprites_cef24b53.png` (troncos caídos, tocos, pedras com musgo, cogumelos, arbustos sazonais, samambaias, tufos de grama e folhas), remoção pura de fundo branco por flood-fill a partir das bordas (`stripWhiteBackgroundFromRgba`) e resolução sazonal (`resolveSeasonalPropSpriteId`).
 - `src/game/worldSim.ts`
   - Simulação pura da zona de testes (`WorldSimulation` + ponte de eventos `createWorldSystemsBridge`): movimento WASD independente de framerate (`dt` limitado), colisão circular contra limites da zona, obstáculos e exclusivamente o `trunkRadius` das árvores em `zones.json` (permitindo andar sob copas largas), e cálculo do ângulo da cabeça em direção ao cursor.
 - `src/game/saves.ts`
@@ -67,7 +69,7 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 
 ### 2.3 Camada de Mundo Phaser 4 (`src/world/`)
 - `src/world/TestZoneScene.ts`
-  - Cena `Phaser.Scene` que desenha terreno, obstáculos e árvores em camadas a partir de `zones.json` (sombra da copa em `depth 4`, tronco redondo de madeira em `depth 5`, jogador em `depth 9/10/20` e copa de pinheiro em `depth 30` com fade suave de transparência ao caminhar sob a copa), lê WASD + ponteiro, publica `world:input` e atualiza sprites e câmera conforme `world:stateUpdated`.
+  - Cena `Phaser.Scene` que carrega a folha de decoração, extrai texturas transparentes com sombra de contato suave (`depth 3` e `depth 6`), desenha terreno, obstáculos e árvores em camadas a partir de `zones.json` (sombra da copa em `depth 4`, tronco redondo de madeira em `depth 5`, jogador em `depth 9/10/20` e copa de pinheiro/galhos sem folhas em `depth 30` com cache sazonal sob demanda e fade suave de transparência ao caminhar sob a copa), lê WASD + ponteiro, publica `world:input` e atualiza sprites, props sazonais e câmera conforme `world:stateUpdated` e `world:seasonChangeRequested`.
 - `src/world/PhaserWorldController.ts`
   - `mountPhaserWorld`: instancia `Phaser.Game` (`Phaser.CANVAS`), conecta `createWorldSystemsBridge` ao `GameEventBus` e realiza limpeza ao sair do mundo.
 
@@ -98,6 +100,8 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 | `world:enterRequested` | `App` | Ouvintes futuros | `{ runSave: GameRunSave; activeSlotIndex: number \| null }` |
 | `world:input` | `TestZoneScene` | `createWorldSystemsBridge` | `{ moveX: number; moveY: number; aimWorldX: number; aimWorldY: number; dt: number }` |
 | `world:stateUpdated` | `createWorldSystemsBridge` | `TestZoneScene`, `WorldViewport` | `{ zoneId: string; x: number; y: number; facingAngle: number; moving: boolean }` |
+| `world:seasonChangeRequested` | `WorldHud` | `TestZoneScene` | `{ season: 'spring' \| 'summer' \| 'autumn' \| 'winter' \| 'winter_snow' }` |
+| `world:seasonChanged` | `TestZoneScene` | `WorldViewport` | `{ season: 'spring' \| 'summer' \| 'autumn' \| 'winter' \| 'winter_snow' }` |
 | `save:requested` | `WorldHud` | `createWorldSystemsBridge` | `{ slotIndex: number }` |
 | `save:completed` | `createWorldSystemsBridge` | `WorldViewport`, `App` | `{ slotIndex: number; slots: SaveSlotRecord[]; updatedAtIso: string; runSave: GameRunSave }` |
 | `preset:switchRequested` | `WorldHud` | `createWorldSystemsBridge` | `{ presetId: string }` |
@@ -224,6 +228,7 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
       "name": { "pt-BR": "Zona de Testes · Clareira Norte", "en": "Test Zone · Northern Clearing" },
       "width": 1600,
       "height": 1200,
+      "defaultSeason": "summer",
       "spawn": { "x": 800, "y": 600, "facingAngle": 1.57079632679 },
       "playerMoveSpeed": 210,
       "playerCollisionRadius": 22,
@@ -232,7 +237,7 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
         { "id": "crate_01", "kind": "rect", "x": 620, "y": 460, "width": 72, "height": 54, "color": "#26282B", "stroke": "#101113" }
       ],
       "trees": [
-        { "id": "pine_east_large", "variant": "forest_pine", "x": 965, "y": 650, "trunkRadius": 27, "canopyRadius": 94, "seed": 1041, "rotation": 0.25 }
+        { "id": "pine_east_large", "variant": "forest_pine", "x": 965, "y": 650, "trunkRadius": 27, "canopyRadius": 94, "seed": 1041, "rotation": 0.25, "winterBare": false }
       ]
     }
   ]

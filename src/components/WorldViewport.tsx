@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ContentRegistry } from '../game/dataValidator';
+import { ContentRegistry, TreeSeasonId } from '../game/dataValidator';
 import { GameEventBus, WorldStateUpdatedEvent } from '../game/events';
 import { GameRunSave, SaveSlotRecord } from '../game/saves';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
@@ -39,6 +39,12 @@ export function WorldViewport({
     facingAngle: initialRunSave.world.facingAngle,
     moving: false,
   });
+  const initialZone =
+    registry.zones.zones.find((z) => z.id === initialRunSave.world.zoneId) ??
+    registry.zones.zones[0];
+  const [activeSeason, setActiveSeason] = useState<TreeSeasonId>(
+    initialZone?.defaultSeason ?? 'summer'
+  );
   const [paused, setPaused] = useState(false);
   const [savedFeedbackSlot, setSavedFeedbackSlot] = useState<number | null>(null);
 
@@ -53,6 +59,10 @@ export function WorldViewport({
       setWorldPosition(state);
     });
 
+    const unsubSeason = bus.on('world:seasonChanged', ({ season }) => {
+      setActiveSeason(season);
+    });
+
     const unsubSaveCompleted = bus.on('save:completed', ({ slotIndex, runSave: saved }) => {
       setActiveSlotIndex(slotIndex);
       setRunSave(saved);
@@ -65,6 +75,7 @@ export function WorldViewport({
 
     return () => {
       unsubWorldState();
+      unsubSeason();
       unsubSaveCompleted();
       unsubPresetSwitched();
       controller.destroy();
@@ -108,6 +119,7 @@ export function WorldViewport({
         registry={registry}
         runSave={runSave}
         worldPosition={worldPosition}
+        activeSeason={activeSeason}
         saveSlots={saveSlots}
         activeSlotIndex={activeSlotIndex}
         paused={paused}

@@ -1,4 +1,4 @@
-import { ContentRegistry, getLocalizedText } from '../game/dataValidator';
+import { ContentRegistry, TreeSeasonId, getLocalizedText } from '../game/dataValidator';
 import { GameEventBus, WorldStateUpdatedEvent } from '../game/events';
 import { GameRunSave, SaveSlotRecord } from '../game/saves';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
@@ -9,6 +9,7 @@ interface WorldHudProps {
   registry: ContentRegistry;
   runSave: GameRunSave;
   worldPosition: WorldStateUpdatedEvent;
+  activeSeason: TreeSeasonId;
   saveSlots: SaveSlotRecord[];
   activeSlotIndex: number | null;
   paused: boolean;
@@ -24,6 +25,7 @@ export function WorldHud({
   registry,
   runSave,
   worldPosition,
+  activeSeason,
   saveSlots,
   activeSlotIndex,
   paused,
@@ -110,6 +112,45 @@ export function WorldHud({
             >
               {t.menuButton}
             </button>
+          </div>
+
+          <div
+            role="group"
+            aria-label={t.seasons.label}
+            className="flex items-center gap-1 border border-white/14 bg-[#090A0C]/88 px-2 py-1.5 text-[10px]"
+          >
+            <span className="px-1.5 uppercase tracking-[0.14em] text-[#8E9196]">
+              {t.seasons.label}
+            </span>
+            {(
+              [
+                ['spring', t.seasons.spring],
+                ['summer', t.seasons.summer],
+                ['autumn', t.seasons.autumn],
+                ['winter', t.seasons.winter],
+                ['winter_snow', t.seasons.winter_snow],
+              ] as const
+            ).map(([seasonId, label]) => {
+              const isSelected = activeSeason === seasonId;
+              return (
+                <button
+                  key={seasonId}
+                  type="button"
+                  data-testid={`hud-season-${seasonId}`}
+                  aria-pressed={isSelected}
+                  onClick={() =>
+                    bus.emit('world:seasonChangeRequested', { season: seasonId })
+                  }
+                  className={`border px-2 py-0.5 uppercase tracking-[0.12em] transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                    isSelected
+                      ? 'border-white/45 bg-white/[0.14] text-[#F1EDE4]'
+                      : 'border-white/12 bg-transparent text-[#8E9196] hover:border-white/28 hover:text-[#D6D2C9]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
 
           {savedFeedbackSlot !== null && (

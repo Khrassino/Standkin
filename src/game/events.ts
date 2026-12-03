@@ -2,6 +2,7 @@ import {
   ContentRegistry,
   ContentValidationErrorPayload,
   PresetFlagValue,
+  TreeSeasonId,
 } from './dataValidator';
 import type { CharacterProfile } from './characterProfile';
 import type { GameRunSave, SaveSlotRecord } from './saves';
@@ -29,6 +30,8 @@ export interface GameEventMap {
   'world:enterRequested': { runSave: GameRunSave; activeSlotIndex: number | null };
   'world:input': WorldInputEvent;
   'world:stateUpdated': WorldStateUpdatedEvent;
+  'world:seasonChangeRequested': { season: TreeSeasonId };
+  'world:seasonChanged': { season: TreeSeasonId };
   'save:requested': { slotIndex: number };
   'save:completed': {
     slotIndex: number;

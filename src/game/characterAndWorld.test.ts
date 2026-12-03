@@ -35,6 +35,12 @@ import {
   switchSavePresetFlagsOnly,
 } from './saves';
 import { WorldSimulation, createWorldSystemsBridge } from './worldSim';
+import { SEASONAL_TREE_PALETTES } from './treeRenderer';
+import {
+  PROP_SPRITE_CROPS,
+  resolveSeasonalPropSpriteId,
+  stripWhiteBackgroundFromRgba,
+} from './propSprites';
 import { getDefaultRulesForDifficulty } from '../data/rules';
 
 const fsTextFetcher = async (relPath: string): Promise<string> => {
@@ -102,12 +108,20 @@ test('loads and validates all 4 JSON content files from data/', async () => {
   // Zones checks
   const testZone = registry.zones.zones.find((z) => z.id === 'test_zone');
   assert.ok(testZone);
+  assert.equal(testZone.defaultSeason, 'summer');
   assert.ok(testZone.trees.length >= 10);
   const variantsPresent = new Set(testZone.trees.map((t) => t.variant));
   assert.equal(variantsPresent.size, 5);
   const trunkRadii = testZone.trees.map((t) => t.trunkRadius);
   assert.ok(Math.min(...trunkRadii) <= 14);
   assert.ok(Math.max(...trunkRadii) >= 28);
+  assert.ok(testZone.trees.some((t) => t.winterBare));
+  assert.ok(testZone.trees.some((t) => !t.winterBare));
+  assert.ok(testZone.props.length >= 16);
+  for (const prop of testZone.props) {
+    assert.ok(PROP_SPRITE_CROPS[prop.sprite]);
+    assert.ok(prop.scale > 0);
+  }
 });
 
 test('invalid JSON syntax and invalid fields report exact file and field names', async () => {
@@ -187,6 +201,52 @@ test('invalid JSON syntax and invalid fields report exact file and field names',
       err instanceof ContentValidationError &&
       err.file === 'data/zones.json' &&
       err.field === 'zones[0].trees[1].id'
+  );
+
+  const badSeasonZonesJson = JSON.parse(await fsTextFetcher(DATA_FILE_PATHS.zones));
+  badSeasonZonesJson.zones[0].defaultSeason = 'monsoon';
+  assert.throws(
+    () => validateZonesCatalog(badSeasonZonesJson, DATA_FILE_PATHS.zones),
+    (err: unknown) =>
+      err instanceof ContentValidationError &&
+      err.file === 'data/zones.json' &&
+      err.field === 'zones[0].defaultSeason'
+  );
+
+  const badBareZonesJson = JSON.parse(await fsTextFetcher(DATA_FILE_PATHS.zones));
+  badBareZonesJson.zones[0].trees[0].winterBare = 'yes';
+  assert.throws(
+    () => validateZonesCatalog(badBareZonesJson, DATA_FILE_PATHS.zones),
+    (err: unknown) =>
+      err instanceof ContentValidationError &&
+      err.file === 'data/zones.json' &&
+      err.field === 'zones[0].trees[0].winterBare'
+  );
+
+  const badPropZonesJson = JSON.parse(await fsTextFetcher(DATA_FILE_PATHS.zones));
+  badPropZonesJson.zones[0].props[0].sprite = 'invalid_prop_name';
+  assert.throws(
+    () => validateZonesCatalog(badPropZonesJson, DATA_FILE_PATHS.zones),
+    (err: unknown) =>
+      err instanceof ContentValidationError &&
+      err.file === 'data/zones.json' &&
+      err.field === 'zones[0].props[0].sprite'
+  );
+
+  for (const season of ['spring', 'summer', 'autumn', 'winter', 'winter_snow'] as const) {
+    const okZone = JSON.parse(await fsTextFetcher(DATA_FILE_PATHS.zones));
+    okZone.zones[0].defaultSeason = season;
+    const validated = validateZonesCatalog(okZone, DATA_FILE_PATHS.zones);
+    assert.equal(validated.zones[0].defaultSeason, season);
+    assert.ok(SEASONAL_TREE_PALETTES[season].forest_pine);
+  }
+  assert.equal(
+    SEASONAL_TREE_PALETTES.spring.forest_pine.deepShadow,
+    SEASONAL_TREE_PALETTES.summer.forest_pine.deepShadow
+  );
+  assert.notEqual(
+    SEASONAL_TREE_PALETTES.spring.forest_pine.tipHighlight,
+    SEASONAL_TREE_PALETTES.summer.forest_pine.tipHighlight
   );
 
   const bus = new GameEventBus();
@@ -460,4 +520,53 @@ test('large pine trees collide strictly with trunkRadius so player walks under w
   // Must have entered well under the 94px canopy and stopped cleanly on the 27px trunk
   assert.ok(distToTreeCenter < largeTree.canopyRadius - 25);
   assert.ok(Math.abs(distToTreeCenter - expectedTrunkClearance) < 0.01);
+});
+
+test('propSprites strips outer white backdrop while preserving pale enclosed interiors and resolves seasonal variants', () => {
+  // 5x5 image: border white -> dark ink ring at distance 1 -> bright cream interior pixel at (2,2)
+  const w = 5;
+  const h = 5;
+  const buf = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const off = (y * w + x) * 4;
+      const isBorder = x === 0 || y === 0 || x === w - 1 || y === h - 1;
+      const isCenter = x === 2 && y === 2;
+      if (isBorder) {
+        buf[off] = 255;
+        buf[off + 1] = 255;
+        buf[off + 2] = 255;
+        buf[off + 3] = 255;
+      } else if (isCenter) {
+        // Interior light wood/mushroom highlight surrounded by dark outline
+        buf[off] = 244;
+        buf[off + 1] = 240;
+        buf[off + 2] = 232;
+        buf[off + 3] = 255;
+      } else {
+        // Dark sprite outline
+        buf[off] = 24;
+        buf[off + 1] = 20;
+        buf[off + 2] = 16;
+        buf[off + 3] = 255;
+      }
+    }
+  }
+
+  stripWhiteBackgroundFromRgba(buf, w, h);
+
+  // Outer white corner became transparent
+  assert.equal(buf[3], 0);
+  // Dark outline remains opaque
+  assert.equal(buf[(1 * w + 1) * 4 + 3], 255);
+  // Enclosed cream highlight at center (2,2) stays 100% opaque
+  assert.equal(buf[(2 * w + 2) * 4 + 3], 255);
+
+  const seasonalOverrides = {
+    autumn: 'bush_autumn' as const,
+    winter: 'bush_winter' as const,
+  };
+  assert.equal(resolveSeasonalPropSpriteId('bush_forest', seasonalOverrides, 'summer'), 'bush_forest');
+  assert.equal(resolveSeasonalPropSpriteId('bush_forest', seasonalOverrides, 'autumn'), 'bush_autumn');
+  assert.equal(resolveSeasonalPropSpriteId('bush_forest', seasonalOverrides, 'winter'), 'bush_winter');
 });

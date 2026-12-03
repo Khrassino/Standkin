@@ -245,6 +245,14 @@ export interface LocaleTexts {
     switchPresetHint: string;
     activeFlagsTitle: string;
     returnToMenu: string;
+    seasons: {
+      label: string;
+      spring: string;
+      summer: string;
+      autumn: string;
+      winter: string;
+      winter_snow: string;
+    };
   };
   dataError: {
     kicker: string;
@@ -592,6 +600,14 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       switchPresetHint: 'Altera somente as flags do antecedente sem modificar aparência, traços, objetivo, zona ou posição.',
       activeFlagsTitle: 'Flags Ativas',
       returnToMenu: 'Voltar ao Menu',
+      seasons: {
+        label: 'Estação',
+        spring: 'Primavera',
+        summer: 'Verão',
+        autumn: 'Outono',
+        winter: 'Inverno',
+        winter_snow: 'Neve',
+      },
     },
     dataError: {
       kicker: 'Erro de Inicialização',
@@ -937,6 +953,14 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       switchPresetHint: 'Updates only background flags without altering appearance, traits, objective, zone, or position.',
       activeFlagsTitle: 'Active Flags',
       returnToMenu: 'Return to Menu',
+      seasons: {
+        label: 'Season',
+        spring: 'Spring',
+        summer: 'Summer',
+        autumn: 'Autumn',
+        winter: 'Winter',
+        winter_snow: 'Snow',
+      },
     },
     dataError: {
       kicker: 'Startup Error',

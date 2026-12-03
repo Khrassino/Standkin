@@ -1,4 +1,9 @@
 import { BodyType, isValidBodyType } from './characterBody';
+import {
+  isValidPropSpriteId,
+  PropLayerKind,
+  PropSpriteId,
+} from './propSprites';
 import { LocaleId } from '../i18n/texts';
 
 export interface LocalizedText {
@@ -199,6 +204,13 @@ export type TreeVariantId =
   | 'sage_conifer'
   | 'emerald_pine';
 
+export type TreeSeasonId =
+  | 'spring'
+  | 'summer'
+  | 'autumn'
+  | 'winter'
+  | 'winter_snow';
+
 export interface ZoneTreeDef {
   id: string;
   variant: TreeVariantId;
@@ -208,6 +220,18 @@ export interface ZoneTreeDef {
   canopyRadius: number;
   seed: number;
   rotation: number;
+  winterBare: boolean;
+}
+
+export interface ZonePropDef {
+  id: string;
+  sprite: PropSpriteId;
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+  layer: PropLayerKind;
+  seasonSprites?: Partial<Record<TreeSeasonId, PropSpriteId>>;
 }
 
 export interface ZoneDef {
@@ -215,6 +239,7 @@ export interface ZoneDef {
   name: LocalizedText;
   width: number;
   height: number;
+  defaultSeason: TreeSeasonId;
   spawn: {
     x: number;
     y: number;
@@ -230,6 +255,7 @@ export interface ZoneDef {
   };
   obstacles: ZoneObstacleDef[];
   trees: ZoneTreeDef[];
+  props: ZonePropDef[];
 }
 
 export interface ZonesDataCatalog {
@@ -303,6 +329,13 @@ const TREE_VARIANT_IDS: readonly TreeVariantId[] = [
   'spruce_teal',
   'sage_conifer',
   'emerald_pine',
+];
+const TREE_SEASON_IDS: readonly TreeSeasonId[] = [
+  'spring',
+  'summer',
+  'autumn',
+  'winter',
+  'winter_snow',
 ];
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -1158,6 +1191,17 @@ export function validateZonesCatalog(
       );
     }
 
+    const defaultSeason = (
+      obj.defaultSeason === undefined ? 'summer' : obj.defaultSeason
+    ) as TreeSeasonId;
+    if (typeof defaultSeason !== 'string' || !TREE_SEASON_IDS.includes(defaultSeason)) {
+      throw new ContentValidationError(
+        file,
+        `zones[${idx}].defaultSeason`,
+        `Unsupported season "${String(obj.defaultSeason)}".`
+      );
+    }
+
     const spawnRaw = assertObject(file, `zones[${idx}].spawn`, obj.spawn);
     const spawnX = assertFiniteNumber(file, `zones[${idx}].spawn.x`, spawnRaw.x);
     const spawnY = assertFiniteNumber(file, `zones[${idx}].spawn.y`, spawnRaw.y);
@@ -1338,6 +1382,14 @@ export function validateZonesCatalog(
       }
       const seed = assertFiniteNumber(file, `${tField}.seed`, tObj.seed);
       const rotation = assertFiniteNumber(file, `${tField}.rotation`, tObj.rotation);
+      if (tObj.winterBare !== undefined && typeof tObj.winterBare !== 'boolean') {
+        throw new ContentValidationError(
+          file,
+          `${tField}.winterBare`,
+          'Tree winterBare must be a boolean.'
+        );
+      }
+      const winterBare = tObj.winterBare === true;
 
       return {
         id: tId,
@@ -1348,6 +1400,95 @@ export function validateZonesCatalog(
         canopyRadius,
         seed,
         rotation,
+        winterBare,
+      };
+    });
+
+    if (obj.props !== undefined && !Array.isArray(obj.props)) {
+      throw new ContentValidationError(
+        file,
+        `zones[${idx}].props`,
+        'Expected an array of decorative props.'
+      );
+    }
+    const propsRaw = Array.isArray(obj.props) ? obj.props : [];
+    const propIds = new Set<string>();
+    const props: ZonePropDef[] = propsRaw.map((pEntry, pIdx) => {
+      const pField = `zones[${idx}].props[${pIdx}]`;
+      const pObj = assertObject(file, pField, pEntry);
+      const pId = assertNonEmptyString(file, `${pField}.id`, pObj.id);
+      if (propIds.has(pId)) {
+        throw new ContentValidationError(file, `${pField}.id`, `Duplicate prop id "${pId}".`);
+      }
+      propIds.add(pId);
+
+      const sprite = assertNonEmptyString(file, `${pField}.sprite`, pObj.sprite);
+      if (!isValidPropSpriteId(sprite)) {
+        throw new ContentValidationError(
+          file,
+          `${pField}.sprite`,
+          `Unsupported prop sprite "${sprite}".`
+        );
+      }
+
+      const x = assertFiniteNumber(file, `${pField}.x`, pObj.x);
+      const y = assertFiniteNumber(file, `${pField}.y`, pObj.y);
+      const scale = assertFiniteNumber(file, `${pField}.scale`, pObj.scale);
+      if (scale <= 0) {
+        throw new ContentValidationError(
+          file,
+          `${pField}.scale`,
+          'Prop scale must be greater than 0.'
+        );
+      }
+      const rotation = assertFiniteNumber(file, `${pField}.rotation`, pObj.rotation);
+      const layer = assertNonEmptyString(file, `${pField}.layer`, pObj.layer);
+      if (layer !== 'ground' && layer !== 'mid') {
+        throw new ContentValidationError(
+          file,
+          `${pField}.layer`,
+          `Unsupported prop layer "${layer}". Expected "ground" or "mid".`
+        );
+      }
+
+      let seasonSprites: Partial<Record<TreeSeasonId, PropSpriteId>> | undefined;
+      if (pObj.seasonSprites !== undefined) {
+        const sObj = assertObject(file, `${pField}.seasonSprites`, pObj.seasonSprites);
+        const mapped: Partial<Record<TreeSeasonId, PropSpriteId>> = {};
+        for (const [sKey, sVal] of Object.entries(sObj)) {
+          if (!TREE_SEASON_IDS.includes(sKey as TreeSeasonId)) {
+            throw new ContentValidationError(
+              file,
+              `${pField}.seasonSprites.${sKey}`,
+              `Unsupported season key "${sKey}".`
+            );
+          }
+          const sSprite = assertNonEmptyString(
+            file,
+            `${pField}.seasonSprites.${sKey}`,
+            sVal
+          );
+          if (!isValidPropSpriteId(sSprite)) {
+            throw new ContentValidationError(
+              file,
+              `${pField}.seasonSprites.${sKey}`,
+              `Unsupported prop sprite "${sSprite}".`
+            );
+          }
+          mapped[sKey as TreeSeasonId] = sSprite;
+        }
+        seasonSprites = mapped;
+      }
+
+      return {
+        id: pId,
+        sprite,
+        x,
+        y,
+        scale,
+        rotation,
+        layer,
+        ...(seasonSprites ? { seasonSprites } : {}),
       };
     });
 
@@ -1356,12 +1497,14 @@ export function validateZonesCatalog(
       name: assertLocalizedText(file, `zones[${idx}].name`, obj.name),
       width,
       height,
+      defaultSeason,
       spawn: { x: spawnX, y: spawnY, facingAngle },
       playerMoveSpeed,
       playerCollisionRadius,
       palette,
       obstacles,
       trees,
+      props,
     };
   });
 
