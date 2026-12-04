@@ -52,6 +52,7 @@ export function WorldViewport({
     initialRunSave.world.season ?? initialZone?.defaultSeason ?? 'summer'
   );
   const [paused, setPaused] = useState(false);
+  const [debugVisible, setDebugVisible] = useState(false);
   const [savedFeedbackSlot, setSavedFeedbackSlot] = useState<number | null>(null);
 
   useEffect(() => {
@@ -114,6 +115,9 @@ export function WorldViewport({
       if (e.key === 'Escape') {
         e.preventDefault();
         setPaused((prev) => !prev);
+      } else if (e.key === 'F3') {
+        e.preventDefault();
+        setDebugVisible((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -142,6 +146,7 @@ export function WorldViewport({
         paused={paused}
         savedFeedbackSlot={savedFeedbackSlot}
         showControlHints={showControlHints}
+        debugVisible={debugVisible}
         bus={bus}
         onTogglePause={() => setPaused((prev) => !prev)}
       />

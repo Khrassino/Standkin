@@ -216,11 +216,24 @@ export interface ZoneTreeDef {
   variant: TreeVariantId;
   x: number;
   y: number;
+  /** Collision radius of the trunk, in world pixels. Canopies never collide. */
   trunkRadius: number;
+  /** Visual canopy diameter in pixels. Falls back to `canopyRadius` (legacy). */
+  canopyDiameter?: number;
+  /** Visual trunk diameter in pixels. Falls back to `trunkRadius` (legacy). */
+  trunkDiameter?: number;
+  /** Legacy visual diameter field; kept so authored content stays compatible. */
   canopyRadius: number;
   seed: number;
   rotation: number;
   winterBare: boolean;
+  kind?: 'tree' | 'bush';
+  blocksMovement?: boolean;
+  /** 0..1 threshold used to nest density multipliers without regenerating. */
+  densityRank?: number;
+  source?: 'authored' | 'generated';
+  /** Explicit exception to the generated spacing rule (test fixtures). */
+  exception?: boolean;
 }
 
 export interface ZonePropDef {
@@ -295,6 +308,9 @@ export interface ContentRegistry {
   traits: TraitsDataCatalog;
   presets: PresetsDataCatalog;
   zones: ZonesDataCatalog;
+  vegetation: VegetationCatalog;
+  collision: CollisionCatalog;
+  terrainDensity: TerrainDensityCatalog;
 }
 
 export interface ContentValidationErrorPayload {
@@ -1585,6 +1601,21 @@ export function validateZonesCatalog(
       }
       const winterBare = tObj.winterBare === true;
 
+      const kindRaw = tObj.kind;
+      const kind = kindRaw === undefined ? 'tree' : kindRaw;
+      if (kind !== 'tree' && kind !== 'bush') {
+        throw new ContentValidationError(
+          file,
+          `${tField}.kind`,
+          'Tree kind must be "tree" or "bush".'
+        );
+      }
+      const blocksMovement =
+        tObj.blocksMovement === undefined
+          ? kind === 'tree'
+          : tObj.blocksMovement === true;
+      const exception = tObj.exception === true;
+
       return {
         id: tId,
         variant,
@@ -1595,6 +1626,9 @@ export function validateZonesCatalog(
         seed,
         rotation,
         winterBare,
+        kind,
+        blocksMovement,
+        ...(exception ? { exception: true } : {}),
       };
     });
 
@@ -1719,5 +1753,580 @@ export function validateZonesCatalog(
   return {
     defaultZoneId,
     zones,
+  };
+}
+
+/* ------------------------------------------------------------------------- */
+/* Vegetation, collision and density catalogs (procedural volume test)       */
+/* ------------------------------------------------------------------------- */
+
+export interface RangeDef {
+  min: number;
+  max: number;
+}
+
+export interface VegetationCatalog {
+  scale: { pixelsPerMeter: number };
+  tree: {
+    canopyDiameterM: RangeDef;
+    trunkRadiusM: number;
+    trunkVisualDiameterM: number;
+    winterBareChance: number;
+    variants: TreeVariantId[];
+    lattice: { spacingM: number; jitterM: number };
+  };
+  bush: {
+    diameterM: RangeDef;
+    densityRatio: number;
+    blocksMovement: boolean;
+    lattice: { spacingM: number; jitterM: number };
+  };
+  lod: { fullDetailRadiusPx: number };
+}
+
+export interface BlockingPropDef {
+  radiusM: number;
+}
+
+export type WaterBodyDef =
+  | {
+      kind: 'rect';
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }
+  | {
+      kind: 'circle';
+      x: number;
+      y: number;
+      radius: number;
+    };
+
+export interface CollisionCatalog {
+  player: {
+    bodyRadiusM: number;
+    passageRadiusM: number;
+  };
+  trunk: { blocks: boolean };
+  canopy: { blocks: boolean };
+  gaps: {
+    normalMinM: number;
+    difficultMinM: number;
+    difficultSpeedMultiplier: number;
+    generationMinM: number;
+    generationPreferredM: number;
+  };
+  blockingProps: Record<string, BlockingPropDef>;
+  water: {
+    blocks: boolean;
+    bodies: WaterBodyDef[];
+  };
+  pathfinding: {
+    gridM: number;
+    bodyRadiusM: number;
+  };
+}
+
+export interface TerrainDensityCatalog {
+  unit: 'treesPerHectare';
+  multiplier: {
+    min: number;
+    max: number;
+    step: number;
+    default: number;
+  };
+  forest: {
+    min: number;
+    max: number;
+    base: number;
+  };
+  field: {
+    min: number;
+    max: number;
+    base: number;
+  };
+  bushRatio: number;
+  worldTileSizeM: number;
+  noise: {
+    frequency: number;
+    threshold: number;
+    variationFrequency: number;
+  };
+}
+
+function assertPositiveNumber(
+  file: string,
+  field: string,
+  value: unknown
+): number {
+  const parsed = assertFiniteNumber(file, field, value);
+  if (parsed <= 0) {
+    throw new ContentValidationError(file, field, 'Value must be positive.');
+  }
+  return parsed;
+}
+
+function assertRange(
+  file: string,
+  field: string,
+  raw: unknown
+): RangeDef {
+  const obj = assertObject(file, field, raw);
+  const min = assertPositiveNumber(file, `${field}.min`, obj.min);
+  const max = assertPositiveNumber(file, `${field}.max`, obj.max);
+  if (min > max) {
+    throw new ContentValidationError(
+      file,
+      field,
+      'Range min must be less than or equal to max.'
+    );
+  }
+  return { min, max };
+}
+
+export function validateVegetationCatalog(
+  raw: unknown,
+  file = 'data/vegetation.json'
+): VegetationCatalog {
+  const root = assertObject(file, '(root)', raw);
+  const scaleRaw = assertObject(file, 'scale', root.scale);
+  const pixelsPerMeter = assertPositiveNumber(
+    file,
+    'scale.pixelsPerMeter',
+    scaleRaw.pixelsPerMeter
+  );
+
+  const treeRaw = assertObject(file, 'tree', root.tree);
+  const canopyDiameterM = assertRange(
+    file,
+    'tree.canopyDiameterM',
+    treeRaw.canopyDiameterM
+  );
+  const trunkRadiusM = assertPositiveNumber(
+    file,
+    'tree.trunkRadiusM',
+    treeRaw.trunkRadiusM
+  );
+  const trunkVisualDiameterM = assertPositiveNumber(
+    file,
+    'tree.trunkVisualDiameterM',
+    treeRaw.trunkVisualDiameterM
+  );
+  const winterBareChance = assertFiniteNumber(
+    file,
+    'tree.winterBareChance',
+    treeRaw.winterBareChance
+  );
+  if (winterBareChance < 0 || winterBareChance > 1) {
+    throw new ContentValidationError(
+      file,
+      'tree.winterBareChance',
+      'winterBareChance must be between 0 and 1.'
+    );
+  }
+
+  const variantsRaw = assertNonEmptyArray(file, 'tree.variants', treeRaw.variants);
+  const variants: TreeVariantId[] = variantsRaw.map((entry, idx) => {
+    const variant = assertNonEmptyString(
+      file,
+      `tree.variants[${idx}]`,
+      entry
+    ) as TreeVariantId;
+    if (!TREE_VARIANT_IDS.includes(variant)) {
+      throw new ContentValidationError(
+        file,
+        `tree.variants[${idx}]`,
+        `Unsupported tree variant "${variant}".`
+      );
+    }
+    return variant;
+  });
+
+  const treeLatticeRaw = assertObject(file, 'tree.lattice', treeRaw.lattice);
+  const treeSpacingM = assertPositiveNumber(
+    file,
+    'tree.lattice.spacingM',
+    treeLatticeRaw.spacingM
+  );
+  const treeJitterM = assertFiniteNumber(
+    file,
+    'tree.lattice.jitterM',
+    treeLatticeRaw.jitterM
+  );
+  if (treeJitterM < 0 || treeJitterM >= treeSpacingM / 2) {
+    throw new ContentValidationError(
+      file,
+      'tree.lattice.jitterM',
+      'jitterM must be >= 0 and < spacingM / 2.'
+    );
+  }
+
+  const bushRaw = assertObject(file, 'bush', root.bush);
+  const bushDiameterM = assertRange(file, 'bush.diameterM', bushRaw.diameterM);
+  const bushRatio = assertFiniteNumber(
+    file,
+    'bush.densityRatio',
+    bushRaw.densityRatio
+  );
+  if (bushRatio < 0 || bushRatio > 1) {
+    throw new ContentValidationError(
+      file,
+      'bush.densityRatio',
+      'bush.densityRatio must be between 0 and 1.'
+    );
+  }
+  if (typeof bushRaw.blocksMovement !== 'boolean') {
+    throw new ContentValidationError(
+      file,
+      'bush.blocksMovement',
+      'bush.blocksMovement must be a boolean.'
+    );
+  }
+  const bushLatticeRaw = assertObject(file, 'bush.lattice', bushRaw.lattice);
+  const bushSpacingM = assertPositiveNumber(
+    file,
+    'bush.lattice.spacingM',
+    bushLatticeRaw.spacingM
+  );
+  const bushJitterM = assertFiniteNumber(
+    file,
+    'bush.lattice.jitterM',
+    bushLatticeRaw.jitterM
+  );
+  if (bushJitterM < 0 || bushJitterM >= bushSpacingM / 2) {
+    throw new ContentValidationError(
+      file,
+      'bush.lattice.jitterM',
+      'jitterM must be >= 0 and < spacingM / 2.'
+    );
+  }
+
+  const lodRaw = assertObject(file, 'lod', root.lod);
+  const fullDetailRadiusPx = assertPositiveNumber(
+    file,
+    'lod.fullDetailRadiusPx',
+    lodRaw.fullDetailRadiusPx
+  );
+
+  return {
+    scale: { pixelsPerMeter },
+    tree: {
+      canopyDiameterM,
+      trunkRadiusM,
+      trunkVisualDiameterM,
+      winterBareChance,
+      variants,
+      lattice: { spacingM: treeSpacingM, jitterM: treeJitterM },
+    },
+    bush: {
+      diameterM: bushDiameterM,
+      densityRatio: bushRatio,
+      blocksMovement: bushRaw.blocksMovement,
+      lattice: { spacingM: bushSpacingM, jitterM: bushJitterM },
+    },
+    lod: { fullDetailRadiusPx },
+  };
+}
+
+function parseWaterBodies(
+  file: string,
+  field: string,
+  raw: unknown
+): WaterBodyDef[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) {
+    throw new ContentValidationError(file, field, 'Expected an array of water bodies.');
+  }
+  return raw.map((entry, idx) => {
+    const bodyField = `${field}[${idx}]`;
+    const obj = assertObject(file, bodyField, entry);
+    const kind = assertNonEmptyString(file, `${bodyField}.kind`, obj.kind);
+    if (kind === 'rect') {
+      const width = assertPositiveNumber(file, `${bodyField}.width`, obj.width);
+      const height = assertPositiveNumber(file, `${bodyField}.height`, obj.height);
+      return {
+        kind: 'rect' as const,
+        x: assertFiniteNumber(file, `${bodyField}.x`, obj.x),
+        y: assertFiniteNumber(file, `${bodyField}.y`, obj.y),
+        width,
+        height,
+      };
+    }
+    if (kind === 'circle') {
+      return {
+        kind: 'circle' as const,
+        x: assertFiniteNumber(file, `${bodyField}.x`, obj.x),
+        y: assertFiniteNumber(file, `${bodyField}.y`, obj.y),
+        radius: assertPositiveNumber(file, `${bodyField}.radius`, obj.radius),
+      };
+    }
+    throw new ContentValidationError(
+      file,
+      `${bodyField}.kind`,
+      `Unsupported water body kind "${kind}". Expected "rect" or "circle".`
+    );
+  });
+}
+
+export function validateCollisionCatalog(
+  raw: unknown,
+  file = 'data/collision.json'
+): CollisionCatalog {
+  const root = assertObject(file, '(root)', raw);
+  const playerRaw = assertObject(file, 'player', root.player);
+  const bodyRadiusM = assertPositiveNumber(
+    file,
+    'player.bodyRadiusM',
+    playerRaw.bodyRadiusM
+  );
+  const passageRadiusM = assertPositiveNumber(
+    file,
+    'player.passageRadiusM',
+    playerRaw.passageRadiusM
+  );
+  if (passageRadiusM > bodyRadiusM) {
+    throw new ContentValidationError(
+      file,
+      'player.passageRadiusM',
+      'passageRadiusM must be <= bodyRadiusM.'
+    );
+  }
+
+  const trunkRaw = assertObject(file, 'trunk', root.trunk);
+  if (typeof trunkRaw.blocks !== 'boolean') {
+    throw new ContentValidationError(file, 'trunk.blocks', 'trunk.blocks must be a boolean.');
+  }
+  const canopyRaw = assertObject(file, 'canopy', root.canopy);
+  if (typeof canopyRaw.blocks !== 'boolean') {
+    throw new ContentValidationError(
+      file,
+      'canopy.blocks',
+      'canopy.blocks must be a boolean.'
+    );
+  }
+
+  const gapsRaw = assertObject(file, 'gaps', root.gaps);
+  const normalMinM = assertPositiveNumber(file, 'gaps.normalMinM', gapsRaw.normalMinM);
+  const difficultMinM = assertPositiveNumber(
+    file,
+    'gaps.difficultMinM',
+    gapsRaw.difficultMinM
+  );
+  const generationMinM = assertPositiveNumber(
+    file,
+    'gaps.generationMinM',
+    gapsRaw.generationMinM
+  );
+  const generationPreferredM = assertPositiveNumber(
+    file,
+    'gaps.generationPreferredM',
+    gapsRaw.generationPreferredM
+  );
+  if (normalMinM <= difficultMinM) {
+    throw new ContentValidationError(
+      file,
+      'gaps.normalMinM',
+      'normalMinM must be greater than difficultMinM.'
+    );
+  }
+  if (generationMinM < difficultMinM) {
+    throw new ContentValidationError(
+      file,
+      'gaps.generationMinM',
+      'generationMinM must be >= difficultMinM.'
+    );
+  }
+  if (generationPreferredM < generationMinM) {
+    throw new ContentValidationError(
+      file,
+      'gaps.generationPreferredM',
+      'generationPreferredM must be >= generationMinM.'
+    );
+  }
+  const difficultSpeedMultiplier = assertFiniteNumber(
+    file,
+    'gaps.difficultSpeedMultiplier',
+    gapsRaw.difficultSpeedMultiplier
+  );
+  if (difficultSpeedMultiplier <= 0 || difficultSpeedMultiplier > 1) {
+    throw new ContentValidationError(
+      file,
+      'gaps.difficultSpeedMultiplier',
+      'difficultSpeedMultiplier must be in (0, 1].'
+    );
+  }
+
+  const blockingRaw = root.blockingProps === undefined
+    ? {}
+    : assertObject(file, 'blockingProps', root.blockingProps);
+  const blockingProps: Record<string, BlockingPropDef> = {};
+  for (const [spriteId, value] of Object.entries(blockingRaw)) {
+    if (!spriteId) {
+      throw new ContentValidationError(
+        file,
+        'blockingProps',
+        'Blocking prop ids must be non-empty.'
+      );
+    }
+    const propField = `blockingProps.${spriteId}`;
+    const propRaw = assertObject(file, propField, value);
+    blockingProps[spriteId] = {
+      radiusM: assertPositiveNumber(file, `${propField}.radiusM`, propRaw.radiusM),
+    };
+  }
+
+  const waterRaw = root.water === undefined
+    ? {}
+    : assertObject(file, 'water', root.water);
+  const waterBlocks = waterRaw.blocks === undefined ? true : waterRaw.blocks;
+  if (typeof waterBlocks !== 'boolean') {
+    throw new ContentValidationError(
+      file,
+      'water.blocks',
+      'water.blocks must be a boolean.'
+    );
+  }
+  const waterBodies = parseWaterBodies(file, 'water.bodies', waterRaw.bodies);
+
+  const pathfindingRaw = assertObject(file, 'pathfinding', root.pathfinding);
+  const gridM = assertPositiveNumber(file, 'pathfinding.gridM', pathfindingRaw.gridM);
+  const pathBodyRadiusM = assertPositiveNumber(
+    file,
+    'pathfinding.bodyRadiusM',
+    pathfindingRaw.bodyRadiusM
+  );
+
+  return {
+    player: { bodyRadiusM, passageRadiusM },
+    trunk: { blocks: trunkRaw.blocks },
+    canopy: { blocks: canopyRaw.blocks },
+    gaps: {
+      normalMinM,
+      difficultMinM,
+      difficultSpeedMultiplier,
+      generationMinM,
+      generationPreferredM,
+    },
+    blockingProps,
+    water: { blocks: waterBlocks, bodies: waterBodies },
+    pathfinding: { gridM, bodyRadiusM: pathBodyRadiusM },
+  };
+}
+
+export function validateTerrainDensityCatalog(
+  raw: unknown,
+  file = 'data/terrain_density.json'
+): TerrainDensityCatalog {
+  const root = assertObject(file, '(root)', raw);
+  const unit = assertNonEmptyString(file, 'unit', root.unit);
+  if (unit !== 'treesPerHectare') {
+    throw new ContentValidationError(
+      file,
+      'unit',
+      `Unsupported density unit "${unit}". Expected "treesPerHectare".`
+    );
+  }
+
+  const multiplierRaw = assertObject(file, 'multiplier', root.multiplier);
+  const min = assertPositiveNumber(file, 'multiplier.min', multiplierRaw.min);
+  const max = assertPositiveNumber(file, 'multiplier.max', multiplierRaw.max);
+  const step = assertPositiveNumber(file, 'multiplier.step', multiplierRaw.step);
+  const def = assertPositiveNumber(
+    file,
+    'multiplier.default',
+    multiplierRaw.default
+  );
+  if (min >= max) {
+    throw new ContentValidationError(
+      file,
+      'multiplier.min',
+      'multiplier.min must be less than multiplier.max.'
+    );
+  }
+  if (def < min || def > max) {
+    throw new ContentValidationError(
+      file,
+      'multiplier.default',
+      'multiplier.default must be within [min, max].'
+    );
+  }
+
+  const forestRaw = assertObject(file, 'forest', root.forest);
+  const forestMin = assertPositiveNumber(file, 'forest.min', forestRaw.min);
+  const forestMax = assertPositiveNumber(file, 'forest.max', forestRaw.max);
+  const forestBase = assertPositiveNumber(file, 'forest.base', forestRaw.base);
+  if (forestMin > forestMax) {
+    throw new ContentValidationError(
+      file,
+      'forest.min',
+      'forest.min must be <= forest.max.'
+    );
+  }
+  if (forestBase < forestMin || forestBase > forestMax) {
+    throw new ContentValidationError(
+      file,
+      'forest.base',
+      'forest.base must be within [forest.min, forest.max].'
+    );
+  }
+
+  const fieldRaw = assertObject(file, 'field', root.field);
+  const fieldMin = assertPositiveNumber(file, 'field.min', fieldRaw.min);
+  const fieldMax = assertPositiveNumber(file, 'field.max', fieldRaw.max);
+  const fieldBase = assertPositiveNumber(file, 'field.base', fieldRaw.base);
+  if (fieldMin > fieldMax) {
+    throw new ContentValidationError(
+      file,
+      'field.min',
+      'field.min must be <= field.max.'
+    );
+  }
+  if (fieldBase < fieldMin || fieldBase > fieldMax) {
+    throw new ContentValidationError(
+      file,
+      'field.base',
+      'field.base must be within [field.min, field.max].'
+    );
+  }
+
+  const bushRatio = assertFiniteNumber(file, 'bushRatio', root.bushRatio);
+  if (bushRatio < 0 || bushRatio > 1) {
+    throw new ContentValidationError(
+      file,
+      'bushRatio',
+      'bushRatio must be between 0 and 1.'
+    );
+  }
+  const worldTileSizeM = assertPositiveNumber(
+    file,
+    'worldTileSizeM',
+    root.worldTileSizeM
+  );
+
+  const noiseRaw = assertObject(file, 'noise', root.noise);
+  const frequency = assertPositiveNumber(file, 'noise.frequency', noiseRaw.frequency);
+  const threshold = assertFiniteNumber(file, 'noise.threshold', noiseRaw.threshold);
+  if (threshold < 0 || threshold > 1) {
+    throw new ContentValidationError(
+      file,
+      'noise.threshold',
+      'noise.threshold must be between 0 and 1.'
+    );
+  }
+  const variationFrequency = assertPositiveNumber(
+    file,
+    'noise.variationFrequency',
+    noiseRaw.variationFrequency
+  );
+
+  return {
+    unit: 'treesPerHectare',
+    multiplier: { min, max, step, default: def },
+    forest: { min: forestMin, max: forestMax, base: forestBase },
+    field: { min: fieldMin, max: fieldMax, base: fieldBase },
+    bushRatio,
+    worldTileSizeM,
+    noise: { frequency, threshold, variationFrequency },
   };
 }

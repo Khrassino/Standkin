@@ -209,6 +209,10 @@ function scatterProps(zone: ZoneDef, chunk: TerrainChunk, seed: number): void {
   chunk.props = placed;
 }
 
+export interface GenerateChunkOptions {
+  skipTrees?: boolean;
+}
+
 /**
  * Pure deterministic chunk generation. Layout never depends on season, so
  * switching season cannot move colliders or vegetation.
@@ -218,7 +222,8 @@ export function generateChunk(
   cx: number,
   cy: number,
   chunkSizeOverride?: number,
-  tileSizeOverride?: number
+  tileSizeOverride?: number,
+  options?: GenerateChunkOptions
 ): TerrainChunk {
   const generator = zone.generator;
   const chunkSize =
@@ -231,7 +236,9 @@ export function generateChunk(
   if (!generator) return chunk;
 
   generateMaterials(zone, chunk, generator.seed);
-  scatterTrees(zone, chunk, generator.seed);
+  if (!options?.skipTrees) {
+    scatterTrees(zone, chunk, generator.seed);
+  }
   scatterProps(zone, chunk, generator.seed);
   return chunk;
 }

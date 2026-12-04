@@ -1,0 +1,34 @@
+{
+  "scale": {
+    "pixelsPerMeter": 40
+  },
+  "tree": {
+    "canopyDiameterM": { "min": 3, "max": 8 },
+    "trunkRadiusM": 0.2,
+    "trunkVisualDiameterM": 0.4,
+    "winterBareChance": 0.36,
+    "variants": [
+      "forest_pine",
+      "olive_pine",
+      "spruce_teal",
+      "sage_conifer",
+      "emerald_pine"
+    ],
+    "lattice": {
+      "spacingM": 1.5,
+      "jitterM": 0.15
+    }
+  },
+  "bush": {
+    "diameterM": { "min": 1, "max": 2 },
+    "densityRatio": 0.35,
+    "blocksMovement": false,
+    "lattice": {
+      "spacingM": 2.0,
+      "jitterM": 0.2
+    }
+  },
+  "lod": {
+    "fullDetailRadiusPx": 120
+  }
+}

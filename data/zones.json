@@ -228,6 +228,74 @@
           "seed": 1123,
           "rotation": 2.6,
           "winterBare": false
+        },
+        {
+          "id": "passage_normal_n",
+          "variant": "sage_conifer",
+          "x": 6800,
+          "y": 6116,
+          "trunkRadius": 8,
+          "canopyRadius": 60,
+          "seed": 4101,
+          "rotation": 0,
+          "winterBare": false
+        },
+        {
+          "id": "passage_normal_s",
+          "variant": "sage_conifer",
+          "x": 6800,
+          "y": 6172,
+          "trunkRadius": 8,
+          "canopyRadius": 60,
+          "seed": 4102,
+          "rotation": 0,
+          "winterBare": false
+        },
+        {
+          "id": "passage_difficult_n",
+          "variant": "olive_pine",
+          "x": 7000,
+          "y": 6122,
+          "trunkRadius": 8,
+          "canopyRadius": 60,
+          "seed": 4103,
+          "rotation": 0,
+          "winterBare": false
+        },
+        {
+          "id": "passage_difficult_s",
+          "variant": "olive_pine",
+          "x": 7000,
+          "y": 6166,
+          "trunkRadius": 8,
+          "canopyRadius": 60,
+          "seed": 4104,
+          "rotation": 0,
+          "winterBare": false
+        },
+        {
+          "id": "passage_blocked_n",
+          "variant": "emerald_pine",
+          "x": 7200,
+          "y": 6126,
+          "trunkRadius": 8,
+          "canopyRadius": 60,
+          "seed": 4105,
+          "rotation": 0,
+          "winterBare": false,
+          "exception": true
+        },
+        {
+          "id": "passage_blocked_s",
+          "variant": "emerald_pine",
+          "x": 7200,
+          "y": 6162,
+          "trunkRadius": 8,
+          "canopyRadius": 60,
+          "seed": 4106,
+          "rotation": 0,
+          "winterBare": false,
+          "exception": true
         }
       ],
       "props": [

@@ -26,6 +26,8 @@ export interface WorldStateUpdatedEvent {
 export interface WorldStatsUpdatedEvent {
   zoneId: string;
   fps: number;
+  frameMs: number;
+  drawCalls: number;
   chunksLoaded: number;
   totalChunks: number;
   groundTextures: number;
@@ -33,10 +35,15 @@ export interface WorldStatsUpdatedEvent {
   propSprites: number;
   visibleTrees: number;
   visibleProps: number;
+  lodTrees: number;
   bakeQueue: number;
   lastBakeMs: number;
   generatedChunks: number;
   season: TreeSeasonId;
+  densityMultiplier: number;
+  maxDensityMultiplier: number;
+  pathMapVisible: boolean;
+  reachablePercent: number;
 }
 
 export interface GameEventMap {
@@ -49,6 +56,8 @@ export interface GameEventMap {
   'world:statsUpdated': WorldStatsUpdatedEvent;
   'world:seasonChangeRequested': { season: TreeSeasonId };
   'world:seasonChanged': { season: TreeSeasonId };
+  'world:densityChangeRequested': { multiplier: number };
+  'world:pathMapToggleRequested': { visible: boolean };
   'save:requested': { slotIndex: number };
   'save:completed': {
     slotIndex: number;

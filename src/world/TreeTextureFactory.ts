@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import type { TreeSeasonId, ZoneTreeDef } from '../game/dataValidator';
 import {
+  SEASONAL_TREE_PALETTES,
   renderPineCanopy,
   renderTreeGroundShadow,
   renderWoodTrunk,
@@ -8,7 +9,7 @@ import {
 import { hash32 } from '../game/terrain/rng';
 
 const TREE_BAKE_SCALE = 1;
-const CANOPY_BUCKETS = [48, 80, 120] as const;
+const CANOPY_BUCKETS = [48, 80, 120, 160] as const;
 const TRUNK_BUCKETS = [12, 20, 30] as const;
 
 const VARIANT_INDEX: Record<string, number> = {
@@ -158,6 +159,50 @@ export class TreeTextureFactory {
 
   getTrunkScale(tree: ZoneTreeDef): number {
     return tree.trunkRadius / this.resolveTrunkBucket(tree.trunkRadius);
+  }
+
+  /**
+   * Flat average-colour canopy used when the tree is far from the camera.
+   * No shadow, no outline: a single filled circle per bucket/season/variant.
+   */
+  getLodKey(tree: ZoneTreeDef, season: TreeSeasonId): string {
+    const bucket = this.resolveCanopyBucket(tree.canopyRadius);
+    const bare = isBareSeason(season, tree.winterBare) ? 'bare' : 'full';
+    return `strandkin-tree-lod-${tree.variant}-${bucket}-${season}-${bare}`;
+  }
+
+  ensureLod(tree: ZoneTreeDef, season: TreeSeasonId): string {
+    const key = this.getLodKey(tree, season);
+    if (this.scene.textures.exists(key)) return key;
+
+    const bucket = this.resolveCanopyBucket(tree.canopyRadius);
+    const logicalSize = Math.ceil(bucket * 2.1);
+    const tex = this.scene.textures.createCanvas(
+      key,
+      logicalSize * TREE_BAKE_SCALE,
+      logicalSize * TREE_BAKE_SCALE
+    );
+    if (tex) {
+      const ctx = tex.context;
+      ctx.clearRect(
+        0,
+        0,
+        logicalSize * TREE_BAKE_SCALE,
+        logicalSize * TREE_BAKE_SCALE
+      );
+      const palette = SEASONAL_TREE_PALETTES[season][tree.variant];
+      ctx.save();
+      ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
+      ctx.translate(logicalSize / 2, logicalSize / 2);
+      ctx.fillStyle = palette.mid;
+      ctx.beginPath();
+      ctx.arc(0, 0, bucket, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      tex.refresh();
+      this.createdKeys.set(key, season);
+    }
+    return key;
   }
 
   get cacheSize(): number {

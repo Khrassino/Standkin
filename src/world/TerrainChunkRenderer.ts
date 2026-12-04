@@ -35,6 +35,7 @@ interface TreeVisual {
   trunk: Phaser.GameObjects.Image;
   canopy: Phaser.GameObjects.Image;
   alpha: number;
+  lod: boolean;
 }
 
 interface PropVisual {
@@ -61,6 +62,8 @@ export interface TerrainRendererStats {
   visibleProps: number;
   bakeQueue: number;
   lastBakeMs: number;
+  drawCalls: number;
+  lodTrees: number;
 }
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -126,6 +129,11 @@ export class TerrainChunkRenderer {
   private season: TreeSeasonId;
   private keyCounter = 0;
   private lastBakeMs = 0;
+  private densityMultiplier: number;
+  private pathMapVisible = false;
+  private pathMapImage: Phaser.GameObjects.Image | null = null;
+  private pathMapKey: string | null = null;
+  private lastReachablePercent = 0;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -138,6 +146,7 @@ export class TerrainChunkRenderer {
     this.treeFactory = new TreeTextureFactory(scene);
     this.chunkSize = terrain.chunkSize;
     this.totalChunks = terrain.totalChunks;
+    this.densityMultiplier = terrain.getDensityMultiplier();
   }
 
   getSeason(): TreeSeasonId {
@@ -219,6 +228,7 @@ export class TerrainChunkRenderer {
       processed++;
     }
 
+    this.updateTreeLod(camera);
     this.updateCanopyFade(playerX, playerY, deltaSeconds);
   }
 
@@ -240,40 +250,7 @@ export class TerrainChunkRenderer {
       .setOrigin(0, 0)
       .setDepth(DEPTH_GROUND);
 
-    const trees: TreeVisual[] = [];
-    for (const def of chunk.trees) {
-      const canopyKey = this.treeFactory.ensureCanopy(def, this.season);
-      const shadowKey = this.treeFactory.ensureShadow(def, this.season);
-      const trunkKey = this.treeFactory.ensureTrunk(def);
-      if (
-        !this.scene.textures.exists(canopyKey) ||
-        !this.scene.textures.exists(shadowKey) ||
-        !this.scene.textures.exists(trunkKey)
-      ) {
-        continue;
-      }
-
-      const scale = this.treeFactory.getCanopyScale(def) / 2;
-      const shadowOffset = 6 * (def.canopyRadius / 94);
-
-      const shadow = this.scene.add
-        .image(def.x - shadowOffset, def.y + shadowOffset * 1.3, shadowKey)
-        .setScale(scale)
-        .setDepth(DEPTH_TREE_SHADOW);
-
-      const trunk = this.scene.add
-        .image(def.x, def.y, trunkKey)
-        .setScale(this.treeFactory.getTrunkScale(def) / 2)
-        .setDepth(DEPTH_TRUNK);
-
-      const canopy = this.scene.add
-        .image(def.x, def.y, canopyKey)
-        .setScale(scale)
-        .setRotation(def.rotation)
-        .setDepth(DEPTH_CANOPY);
-
-      trees.push({ def, shadow, trunk, canopy, alpha: 1 });
-    }
+    const trees = this.buildTreeVisuals(chunk);
 
     const props: PropVisual[] = [];
     for (const def of chunk.props) {
@@ -305,11 +282,199 @@ export class TerrainChunkRenderer {
     });
   }
 
+  private buildTreeVisuals(chunk: TerrainChunk | null): TreeVisual[] {
+    if (!chunk) return [];
+    const trees: TreeVisual[] = [];
+
+    for (const def of chunk.trees) {
+      if (!this.terrain.isTreeActive(def, this.densityMultiplier)) continue;
+      const canopyKey = this.treeFactory.ensureCanopy(def, this.season);
+      const shadowKey = this.treeFactory.ensureShadow(def, this.season);
+      const trunkKey = this.treeFactory.ensureTrunk(def);
+      if (
+        !this.scene.textures.exists(canopyKey) ||
+        !this.scene.textures.exists(shadowKey) ||
+        !this.scene.textures.exists(trunkKey)
+      ) {
+        continue;
+      }
+
+      const scale = this.treeFactory.getCanopyScale(def) / 2;
+      const shadowOffset = 6 * (def.canopyRadius / 94);
+
+      const shadow = this.scene.add
+        .image(def.x - shadowOffset, def.y + shadowOffset * 1.3, shadowKey)
+        .setScale(scale)
+        .setDepth(DEPTH_TREE_SHADOW);
+
+      const trunk = this.scene.add
+        .image(def.x, def.y, trunkKey)
+        .setScale(this.treeFactory.getTrunkScale(def) / 2)
+        .setDepth(DEPTH_TRUNK);
+
+      const canopy = this.scene.add
+        .image(def.x, def.y, canopyKey)
+        .setScale(scale)
+        .setRotation(def.rotation)
+        .setDepth(DEPTH_CANOPY);
+
+      trees.push({ def, shadow, trunk, canopy, alpha: 1, lod: false });
+    }
+
+    return trees;
+  }
+
+  private destroyTreeVisual(tree: TreeVisual): void {
+    tree.shadow.destroy();
+    tree.trunk.destroy();
+    tree.canopy.destroy();
+  }
+
+  setDensityMultiplier(multiplier: number): number {
+    const next = this.terrain.setDensityMultiplier(multiplier);
+    if (Math.abs(next - this.densityMultiplier) < 1e-6) return next;
+    this.densityMultiplier = next;
+
+    for (const visual of this.loaded.values()) {
+      for (const tree of visual.trees) {
+        this.destroyTreeVisual(tree);
+      }
+      visual.trees = this.buildTreeVisuals(
+        this.terrain.getChunk(visual.cx, visual.cy)
+      );
+    }
+
+    if (this.pathMapVisible) this.rebuildPathMap();
+    return next;
+  }
+
+  getDensityMultiplier(): number {
+    return this.densityMultiplier;
+  }
+
+  setPathMapVisible(visible: boolean): void {
+    this.pathMapVisible = visible;
+    if (!visible) {
+      this.pathMapImage?.setVisible(false);
+      return;
+    }
+    if (!this.pathMapImage) {
+      this.rebuildPathMap();
+    }
+    this.pathMapImage?.setVisible(true);
+  }
+
+  isPathMapVisible(): boolean {
+    return this.pathMapVisible;
+  }
+
+  getLastReachablePercent(): number {
+    return this.lastReachablePercent;
+  }
+
+  private rebuildPathMap(): void {
+    // The debug overlay uses a coarser metric grid (0.5 m) than the automated
+    // reachability test (0.1 m) to keep the texture small.
+    const gridPx = 20;
+    const result = this.terrain.computePathMap(this.densityMultiplier, gridPx);
+    this.lastReachablePercent = result.percentageOfWalkable;
+    const key = `strandkin-path-${this.zone.id}-${this.keyCounter++}`;
+    const texture = this.scene.textures.createCanvas(
+      key,
+      result.cols,
+      result.rows
+    );
+    if (!texture) return;
+
+    const imageData = texture.context.createImageData(result.cols, result.rows);
+    const data = imageData.data;
+    for (let i = 0; i < result.state.length; i++) {
+      const state = result.state[i];
+      const offset = i * 4;
+      if (state === 1) {
+        // Blocking trunk/prop/obstacle.
+        data[offset] = 190;
+        data[offset + 1] = 58;
+        data[offset + 2] = 46;
+        data[offset + 3] = 210;
+      } else if (state === 2) {
+        // Reachable from spawn.
+        data[offset] = 72;
+        data[offset + 1] = 168;
+        data[offset + 2] = 92;
+        data[offset + 3] = 105;
+      } else {
+        // Walkable but cut off from spawn.
+        data[offset] = 150;
+        data[offset + 1] = 150;
+        data[offset + 2] = 150;
+        data[offset + 3] = 70;
+      }
+    }
+    texture.context.putImageData(imageData, 0, 0);
+    texture.refresh();
+
+    if (this.pathMapImage) {
+      this.pathMapImage.destroy();
+    }
+    if (this.pathMapKey && this.scene.textures.exists(this.pathMapKey)) {
+      this.scene.textures.remove(this.pathMapKey);
+    }
+
+    this.pathMapKey = key;
+    this.pathMapImage = this.scene.add
+      .image(0, 0, key)
+      .setOrigin(0, 0)
+      .setDepth(60)
+      .setAlpha(0.6)
+      .setVisible(this.pathMapVisible);
+    this.pathMapImage.setScale(
+      this.zone.width / result.cols,
+      this.zone.height / result.rows
+    );
+  }
+
+  private updateTreeLod(camera: Phaser.Cameras.Scene2D.Camera): void {
+    const zoom = camera.zoom > 0 ? camera.zoom : 1;
+    const centerX = camera.scrollX + camera.width / (2 * zoom);
+    const centerY = camera.scrollY + camera.height / (2 * zoom);
+    const fullDetailRadius =
+      this.terrain.getCatalogs()?.vegetation.lod.fullDetailRadiusPx ?? 120;
+
+    for (const visual of this.loaded.values()) {
+      for (const tree of visual.trees) {
+        const distance = Math.hypot(
+          centerX - tree.def.x,
+          centerY - tree.def.y
+        );
+        const wantLod = distance > fullDetailRadius;
+        if (wantLod === tree.lod) continue;
+        tree.lod = wantLod;
+
+        if (wantLod) {
+          const lodKey = this.treeFactory.ensureLod(tree.def, this.season);
+          if (this.scene.textures.exists(lodKey)) {
+            tree.canopy.setTexture(lodKey);
+          }
+          tree.shadow.setVisible(false);
+          tree.canopy.setAlpha(1);
+        } else {
+          const canopyKey = this.treeFactory.ensureCanopy(
+            tree.def,
+            this.season
+          );
+          if (this.scene.textures.exists(canopyKey)) {
+            tree.canopy.setTexture(canopyKey);
+          }
+          tree.shadow.setVisible(true);
+        }
+      }
+    }
+  }
+
   private unloadChunk(visual: ChunkVisual): void {
     for (const tree of visual.trees) {
-      tree.shadow.destroy();
-      tree.trunk.destroy();
-      tree.canopy.destroy();
+      this.destroyTreeVisual(tree);
     }
     for (const prop of visual.props) {
       prop.sprite.destroy();
@@ -325,13 +490,17 @@ export class TerrainChunkRenderer {
 
   private updateChunkSeason(visual: ChunkVisual): void {
     for (const tree of visual.trees) {
-      const canopyKey = this.treeFactory.ensureCanopy(tree.def, this.season);
-      const shadowKey = this.treeFactory.ensureShadow(tree.def, this.season);
+      const canopyKey = tree.lod
+        ? this.treeFactory.ensureLod(tree.def, this.season)
+        : this.treeFactory.ensureCanopy(tree.def, this.season);
       if (tree.canopy.texture.key !== canopyKey) {
         tree.canopy.setTexture(canopyKey);
       }
-      if (tree.shadow.texture.key !== shadowKey) {
-        tree.shadow.setTexture(shadowKey);
+      if (!tree.lod) {
+        const shadowKey = this.treeFactory.ensureShadow(tree.def, this.season);
+        if (tree.shadow.texture.key !== shadowKey) {
+          tree.shadow.setTexture(shadowKey);
+        }
       }
     }
 
@@ -809,6 +978,10 @@ export class TerrainChunkRenderer {
 
     for (const visual of this.loaded.values()) {
       for (const tree of visual.trees) {
+        if (tree.lod) {
+          tree.canopy.setAlpha(1);
+          continue;
+        }
         const distance = Math.hypot(playerX - tree.def.x, playerY - tree.def.y);
         const isUnderCanopy = distance < tree.def.canopyRadius + triggerPad;
         const isBare =
@@ -826,11 +999,19 @@ export class TerrainChunkRenderer {
     let propSprites = 0;
     let visibleTrees = 0;
     let visibleProps = 0;
+    let lodTrees = 0;
 
     for (const visual of this.loaded.values()) {
       visibleTrees += visual.trees.length;
       visibleProps += visual.props.length;
-      treeSprites += visual.trees.length * 3;
+      for (const tree of visual.trees) {
+        if (tree.lod) {
+          lodTrees++;
+          treeSprites += 2; // trunk + flat canopy (shadow hidden)
+        } else {
+          treeSprites += 3;
+        }
+      }
       propSprites += visual.props.length;
     }
 
@@ -844,6 +1025,12 @@ export class TerrainChunkRenderer {
       visibleProps,
       bakeQueue: this.pendingRebake.size,
       lastBakeMs: this.lastBakeMs,
+      drawCalls:
+        this.loaded.size +
+        treeSprites +
+        propSprites +
+        (this.pathMapVisible && this.pathMapImage ? 1 : 0),
+      lodTrees,
     };
   }
 
@@ -862,6 +1049,12 @@ export class TerrainChunkRenderer {
     this.loaded.clear();
     this.pendingRebake.clear();
     this.createdGroundKeys.clear();
+    this.pathMapImage?.destroy();
+    this.pathMapImage = null;
+    if (this.pathMapKey && this.scene.textures.exists(this.pathMapKey)) {
+      this.scene.textures.remove(this.pathMapKey);
+    }
+    this.pathMapKey = null;
     this.propFactory.destroy();
     this.treeFactory.destroy();
   }

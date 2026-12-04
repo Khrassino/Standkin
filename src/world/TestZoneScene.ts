@@ -55,8 +55,11 @@ export class TestZoneScene extends Phaser.Scene {
   private bodyAngle: number;
   private readonly dims: ReturnType<typeof computeBodyDimensions>;
   private statsAccumulator = 0;
+  private lastFrameMs = 0;
   private unsubState: (() => void) | null = null;
   private unsubSeason: (() => void) | null = null;
+  private unsubDensity: (() => void) | null = null;
+  private unsubPathMap: (() => void) | null = null;
 
   constructor(cfg: TestZoneSceneConfig) {
     super({ key: 'TestZoneScene' });
@@ -128,6 +131,8 @@ export class TestZoneScene extends Phaser.Scene {
     this.cfg.bus.emit('world:statsUpdated', {
       zoneId: this.cfg.zone.id,
       fps: Math.round(this.game.loop.actualFps * 10) / 10,
+      frameMs: Math.round(this.lastFrameMs * 100) / 100,
+      drawCalls: rendererStats.drawCalls,
       chunksLoaded: rendererStats.chunksLoaded,
       totalChunks: rendererStats.totalChunks,
       groundTextures:
@@ -138,10 +143,16 @@ export class TestZoneScene extends Phaser.Scene {
       propSprites: rendererStats.propSprites,
       visibleTrees: rendererStats.visibleTrees,
       visibleProps: rendererStats.visibleProps,
+      lodTrees: rendererStats.lodTrees,
       bakeQueue: rendererStats.bakeQueue,
       lastBakeMs: Math.round(rendererStats.lastBakeMs * 10) / 10,
       generatedChunks: terrainStats.generatedChunks,
       season: this.currentSeason,
+      densityMultiplier: this.terrainRenderer.getDensityMultiplier(),
+      maxDensityMultiplier: this.cfg.terrain.getMaxDensityMultiplier(),
+      pathMapVisible: this.terrainRenderer.isPathMapVisible(),
+      reachablePercent:
+        Math.round(this.terrainRenderer.getLastReachablePercent() * 10) / 10,
     });
   }
 
@@ -222,6 +233,22 @@ export class TestZoneScene extends Phaser.Scene {
       }
     );
 
+    this.unsubDensity = this.cfg.bus.on(
+      'world:densityChangeRequested',
+      ({ multiplier }) => {
+        this.terrainRenderer.setDensityMultiplier(multiplier);
+        this.emitStats();
+      }
+    );
+
+    this.unsubPathMap = this.cfg.bus.on(
+      'world:pathMapToggleRequested',
+      ({ visible }) => {
+        this.terrainRenderer.setPathMapVisible(visible);
+        this.emitStats();
+      }
+    );
+
     this.syncVisualTransforms(0.016);
     this.emitStats();
 
@@ -230,6 +257,10 @@ export class TestZoneScene extends Phaser.Scene {
       this.unsubState = null;
       this.unsubSeason?.();
       this.unsubSeason = null;
+      this.unsubDensity?.();
+      this.unsubDensity = null;
+      this.unsubPathMap?.();
+      this.unsubPathMap = null;
       this.terrainRenderer?.destroy();
     });
   }
@@ -260,6 +291,7 @@ export class TestZoneScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     const dt = Math.min(0.05, Math.max(0.001, delta / 1000));
+    this.lastFrameMs = delta;
 
     if (this.inputEnabled && this.keys) {
       let moveX = 0;

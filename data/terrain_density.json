@@ -1,0 +1,26 @@
+{
+  "unit": "treesPerHectare",
+  "multiplier": {
+    "min": 0.5,
+    "max": 8,
+    "step": 0.5,
+    "default": 1
+  },
+  "forest": {
+    "min": 300,
+    "max": 1500,
+    "base": 600
+  },
+  "field": {
+    "min": 50,
+    "max": 200,
+    "base": 100
+  },
+  "bushRatio": 0.35,
+  "worldTileSizeM": 32,
+  "noise": {
+    "frequency": 0.00035,
+    "threshold": 0.48,
+    "variationFrequency": 0.0009
+  }
+}

@@ -1,5 +1,8 @@
 import type {
+  CollisionCatalog,
+  TerrainDensityCatalog,
   TreeSeasonId,
+  VegetationCatalog,
   ZoneDef,
   ZoneObstacleDef,
   ZonePropDef,
@@ -13,8 +16,24 @@ import type {
   TerrainSeasonProfile,
   TerrainStats,
 } from './terrainTypes';
+import { computePathMap, type PathMapResult } from '../vegetation/pathMap';
+import { generateVegetationForChunk } from '../vegetation/vegetationGenerator';
 
 const DEFAULT_CHUNK_SIZE = 512;
+
+export interface StaticCircleCollider {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+  kind: 'prop' | 'water';
+}
+
+export interface TerrainCatalogs {
+  vegetation: VegetationCatalog;
+  collision: CollisionCatalog;
+  density: TerrainDensityCatalog;
+}
 
 function obstacleBounds(obstacle: ZoneObstacleDef): {
   minX: number;
@@ -56,23 +75,31 @@ export class TerrainWorld {
   readonly seed: number;
 
   private readonly zone: ZoneDef;
+  private readonly catalogs?: TerrainCatalogs;
   private readonly chunks = new Map<string, TerrainChunk>();
   private readonly authoredTreesByChunk = new Map<string, ZoneTreeDef[]>();
   private readonly authoredPropsByChunk = new Map<string, ZonePropDef[]>();
   private readonly obstaclesByChunk = new Map<string, ZoneObstacleDef[]>();
   private readonly staticTrees = new SpatialHash<ZoneTreeDef>(256);
   private readonly staticObstacles = new SpatialHash<ZoneObstacleDef>(384);
+  private readonly propColliderHash = new SpatialHash<StaticCircleCollider>(256);
+  private readonly propColliders: StaticCircleCollider[] = [];
+  private readonly waterColliders: StaticCircleCollider[] = [];
+  private readonly insertedColliderIds = new Set<string>();
   private readonly maxObstacleRadius: number;
   private readonly totalChunksX: number;
   private readonly totalChunksY: number;
+  private densityMultiplier: number;
 
-  constructor(zone: ZoneDef) {
+  constructor(zone: ZoneDef, catalogs?: TerrainCatalogs) {
     this.zone = zone;
+    this.catalogs = catalogs;
     this.hasGenerator = Boolean(zone.generator);
     this.seed = zone.generator?.seed ?? 0;
     this.chunkSize = zone.generator?.chunkSize ?? DEFAULT_CHUNK_SIZE;
     this.totalChunksX = Math.ceil(zone.width / this.chunkSize);
     this.totalChunksY = Math.ceil(zone.height / this.chunkSize);
+    this.densityMultiplier = catalogs?.density.multiplier.default ?? 1;
 
     let maxObstacleRadius = 0;
 
@@ -87,6 +114,7 @@ export class TerrainWorld {
       const cx = Math.floor(prop.x / this.chunkSize);
       const cy = Math.floor(prop.y / this.chunkSize);
       this.pushToBucket(this.authoredPropsByChunk, chunkKey(cx, cy), prop);
+      this.registerPropCollider(prop);
     }
 
     for (const obstacle of zone.obstacles) {
@@ -111,6 +139,20 @@ export class TerrainWorld {
     }
 
     this.maxObstacleRadius = maxObstacleRadius;
+
+    const waterBodies = catalogs?.collision.water.bodies ?? [];
+    for (let i = 0; i < waterBodies.length; i++) {
+      const body = waterBodies[i];
+      if (body.kind === 'circle') {
+        this.waterColliders.push({
+          id: `water_${i}`,
+          x: body.x,
+          y: body.y,
+          radius: body.radius,
+          kind: 'water',
+        });
+      }
+    }
   }
 
   private pushToBucket<T>(map: Map<string, T[]>, key: string, item: T): void {
@@ -122,8 +164,36 @@ export class TerrainWorld {
     }
   }
 
+  private registerPropCollider(prop: ZonePropDef): void {
+    const collision = this.catalogs?.collision;
+    const vegetation = this.catalogs?.vegetation;
+    if (!collision || !vegetation) return;
+    const blocking = collision.blockingProps[prop.sprite];
+    if (!blocking) return;
+
+    const id = `prop_${prop.id}`;
+    if (this.insertedColliderIds.has(id)) return;
+    this.insertedColliderIds.add(id);
+
+    const radius =
+      blocking.radiusM * vegetation.scale.pixelsPerMeter * prop.scale;
+    const collider: StaticCircleCollider = {
+      id,
+      x: prop.x,
+      y: prop.y,
+      radius,
+      kind: 'prop',
+    };
+    this.propColliders.push(collider);
+    this.propColliderHash.insert(prop.x, prop.y, radius, collider);
+  }
+
   getZone(): ZoneDef {
     return this.zone;
+  }
+
+  getCatalogs(): TerrainCatalogs | undefined {
+    return this.catalogs;
   }
 
   get totalChunks(): number {
@@ -136,6 +206,28 @@ export class TerrainWorld {
 
   get chunkCountY(): number {
     return this.totalChunksY;
+  }
+
+  getDensityMultiplier(): number {
+    return this.densityMultiplier;
+  }
+
+  getMaxDensityMultiplier(): number {
+    return this.catalogs?.density.multiplier.max ?? 1;
+  }
+
+  setDensityMultiplier(multiplier: number): number {
+    const min = this.catalogs?.density.multiplier.min ?? 1;
+    const max = this.catalogs?.density.multiplier.max ?? 1;
+    this.densityMultiplier = Math.max(min, Math.min(max, multiplier));
+    return this.densityMultiplier;
+  }
+
+  isTreeActive(tree: ZoneTreeDef, multiplier = this.densityMultiplier): boolean {
+    if (tree.densityRank === undefined) return true;
+    const max = this.getMaxDensityMultiplier();
+    if (max <= 0) return true;
+    return tree.densityRank <= multiplier / max + 1e-9;
   }
 
   isInside(cx: number, cy: number): boolean {
@@ -154,8 +246,21 @@ export class TerrainWorld {
       cx,
       cy,
       this.chunkSize,
-      this.zone.generator?.tileSize
+      this.zone.generator?.tileSize,
+      { skipTrees: Boolean(this.catalogs && this.zone.generator) }
     );
+
+    if (this.catalogs && this.zone.generator) {
+      chunk.trees = generateVegetationForChunk(
+        {
+          zone: this.zone,
+          vegetation: this.catalogs.vegetation,
+          collision: this.catalogs.collision,
+          density: this.catalogs.density,
+        },
+        chunk
+      );
+    }
 
     const authoredTrees = this.authoredTreesByChunk.get(key);
     if (authoredTrees) chunk.trees.push(...authoredTrees);
@@ -165,6 +270,12 @@ export class TerrainWorld {
 
     const obstacles = this.obstaclesByChunk.get(key);
     if (obstacles) chunk.obstacles.push(...obstacles);
+
+    for (const prop of chunk.props) {
+      if (prop.id.startsWith('gen_')) {
+        this.registerPropCollider(prop);
+      }
+    }
 
     this.chunks.set(key, chunk);
     return chunk;
@@ -178,10 +289,16 @@ export class TerrainWorld {
   }
 
   /** Returns candidate trees whose collision trunk can reach the query circle. */
-  queryTreesNear(x: number, y: number, radius: number): ZoneTreeDef[] {
+  queryTreesNear(
+    x: number,
+    y: number,
+    radius: number,
+    multiplier = this.densityMultiplier
+  ): ZoneTreeDef[] {
     const found = new Map<string, ZoneTreeDef>();
 
     for (const tree of this.staticTrees.query(x, y, radius)) {
+      if (!this.isTreeActive(tree, multiplier)) continue;
       found.set(tree.id, tree);
     }
 
@@ -196,6 +313,7 @@ export class TerrainWorld {
         if (!chunk) continue;
         for (const tree of chunk.trees) {
           if (found.has(tree.id)) continue;
+          if (!this.isTreeActive(tree, multiplier)) continue;
           if (Math.hypot(tree.x - x, tree.y - y) <= radius + tree.trunkRadius) {
             found.set(tree.id, tree);
           }
@@ -208,6 +326,154 @@ export class TerrainWorld {
 
   queryObstaclesNear(x: number, y: number, radius: number): ZoneObstacleDef[] {
     return this.staticObstacles.query(x, y, radius + this.maxObstacleRadius);
+  }
+
+  queryPropCollidersNear(
+    x: number,
+    y: number,
+    radius: number
+  ): StaticCircleCollider[] {
+    return this.propColliderHash.query(x, y, radius);
+  }
+
+  queryWaterNear(
+    x: number,
+    y: number,
+    radius: number
+  ): StaticCircleCollider[] {
+    const water = this.catalogs?.collision.water;
+    if (!water?.blocks) return [];
+    const found: StaticCircleCollider[] = [];
+    for (const collider of this.waterColliders) {
+      if (
+        Math.hypot(collider.x - x, collider.y - y) <=
+        radius + collider.radius
+      ) {
+        found.push(collider);
+      }
+    }
+    return found;
+  }
+
+  getWaterRects(): Array<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }> {
+    const bodies = this.catalogs?.collision.water.bodies ?? [];
+    return bodies
+      .filter((body) => body.kind === 'rect')
+      .map((body) => ({
+        x: body.x,
+        y: body.y,
+        width: body.width,
+        height: body.height,
+      }));
+  }
+
+  getWaterCircles(): StaticCircleCollider[] {
+    return this.waterColliders;
+  }
+
+  /**
+   * Local speed penalty when the player is squeezing through a gap whose free
+   * space is between the difficult and normal thresholds.
+   */
+  getVegetationSpeedMultiplier(x: number, y: number): number {
+    const collision = this.catalogs?.collision;
+    const vegetation = this.catalogs?.vegetation;
+    if (!collision || !vegetation) return 1;
+
+    const ppm = vegetation.scale.pixelsPerMeter;
+    const difficultMin = collision.gaps.difficultMinM * ppm;
+    const normalMin = collision.gaps.normalMinM * ppm;
+    const passageRadius = collision.player.passageRadiusM * ppm;
+    const maxTrunk = vegetation.tree.trunkRadiusM * ppm;
+
+    const candidates = this.queryTreesNear(
+      x,
+      y,
+      normalMin + maxTrunk * 2 + passageRadius * 2 + 24,
+      this.densityMultiplier
+    )
+      .filter(
+        (tree) => tree.blocksMovement !== false && tree.trunkRadius > 0
+      )
+      .sort(
+        (a, b) =>
+          Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)
+      )
+      .slice(0, 12);
+
+    for (let i = 0; i < candidates.length; i++) {
+      const a = candidates[i];
+      for (let j = i + 1; j < candidates.length; j++) {
+        const b = candidates[j];
+        const abx = b.x - a.x;
+        const aby = b.y - a.y;
+        const len2 = abx * abx + aby * aby;
+        if (len2 <= 0) continue;
+        const centerDistance = Math.sqrt(len2);
+        const gap = centerDistance - a.trunkRadius - b.trunkRadius;
+        if (gap < difficultMin || gap >= normalMin) continue;
+
+        const t = ((x - a.x) * abx + (y - a.y) * aby) / len2;
+        if (t < 0 || t > 1) continue;
+        const projectedX = a.x + abx * t;
+        const projectedY = a.y + aby * t;
+        const perpendicular = Math.hypot(x - projectedX, y - projectedY);
+        if (perpendicular <= gap / 2 + passageRadius + 2) {
+          return collision.gaps.difficultSpeedMultiplier;
+        }
+      }
+    }
+
+    return 1;
+  }
+
+  getAllTrees(multiplier = this.densityMultiplier): ZoneTreeDef[] {
+    const trees: ZoneTreeDef[] = [];
+    for (let cy = 0; cy < this.totalChunksY; cy++) {
+      for (let cx = 0; cx < this.totalChunksX; cx++) {
+        const chunk = this.getChunk(cx, cy);
+        if (!chunk) continue;
+        for (const tree of chunk.trees) {
+          if (this.isTreeActive(tree, multiplier)) {
+            trees.push(tree);
+          }
+        }
+      }
+    }
+    return trees;
+  }
+
+  computePathMap(
+    multiplier = this.densityMultiplier,
+    gridPxOverride?: number
+  ): PathMapResult {
+    const collision = this.catalogs?.collision;
+    const vegetation = this.catalogs?.vegetation;
+    const ppm = vegetation?.scale.pixelsPerMeter ?? 40;
+    const gridPx =
+      gridPxOverride ??
+      (collision ? collision.pathfinding.gridM * ppm : 4);
+    const bodyRadiusPx = collision
+      ? collision.pathfinding.bodyRadiusM * ppm
+      : this.zone.playerCollisionRadius;
+
+    return computePathMap({
+      worldWidth: this.zone.width,
+      worldHeight: this.zone.height,
+      spawnX: this.zone.spawn.x,
+      spawnY: this.zone.spawn.y,
+      gridPx,
+      bodyRadiusPx,
+      trees: this.getAllTrees(multiplier),
+      circles: this.propColliders,
+      rects: this.getWaterRects(),
+      obstacles: this.zone.obstacles,
+    });
   }
 
   getSeasonProfile(season: TreeSeasonId): TerrainSeasonProfile {
@@ -250,6 +516,9 @@ export class TerrainWorld {
   }
 }
 
-export function createTerrainWorld(zone: ZoneDef): TerrainWorld {
-  return new TerrainWorld(zone);
+export function createTerrainWorld(
+  zone: ZoneDef,
+  catalogs?: TerrainCatalogs
+): TerrainWorld {
+  return new TerrainWorld(zone, catalogs);
 }
