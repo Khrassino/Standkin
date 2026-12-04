@@ -17,7 +17,13 @@ export default defineConfig(() => {
           const dataRoot = path.resolve(__dirname, 'data');
           server.middlewares.use('/data', (req, res, next) => {
             const urlPath = (req.url || '/').split('?')[0];
-            const safeRelative = path.normalize(urlPath).replace(/^(\.\.(\/|\\|$))+/, '').replace(/^\/+/, '');
+            // path.normalize turns "/traits.json" into "\\traits.json" on
+            // Windows, which then resolves outside data/. Normalize in POSIX
+            // space so the dev server works on every platform.
+            const safeRelative = path.posix
+              .normalize(urlPath.replace(/\\/g, '/'))
+              .replace(/^(\.\.(\/|\\|$))+/, '')
+              .replace(/^\/+/, '');
             if (!safeRelative || !safeRelative.endsWith('.json')) {
               next();
               return;

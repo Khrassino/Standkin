@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { ContentRegistry, TreeSeasonId } from '../game/dataValidator';
-import { GameEventBus, WorldStateUpdatedEvent } from '../game/events';
+import {
+  GameEventBus,
+  WorldStateUpdatedEvent,
+  WorldStatsUpdatedEvent,
+} from '../game/events';
 import { GameRunSave, SaveSlotRecord } from '../game/saves';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
 import { mountPhaserWorld, WorldControllerHandle } from '../world/PhaserWorldController';
@@ -29,6 +33,7 @@ export function WorldViewport({
 }: WorldViewportProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<WorldControllerHandle | null>(null);
+  const lastPositionPushRef = useRef(0);
 
   const [runSave, setRunSave] = useState<GameRunSave>(initialRunSave);
   const [activeSlotIndex, setActiveSlotIndex] = useState<number | null>(initialSlotIndex);
@@ -39,11 +44,12 @@ export function WorldViewport({
     facingAngle: initialRunSave.world.facingAngle,
     moving: false,
   });
+  const [worldStats, setWorldStats] = useState<WorldStatsUpdatedEvent | null>(null);
   const initialZone =
     registry.zones.zones.find((z) => z.id === initialRunSave.world.zoneId) ??
     registry.zones.zones[0];
   const [activeSeason, setActiveSeason] = useState<TreeSeasonId>(
-    initialZone?.defaultSeason ?? 'summer'
+    initialRunSave.world.season ?? initialZone?.defaultSeason ?? 'summer'
   );
   const [paused, setPaused] = useState(false);
   const [savedFeedbackSlot, setSavedFeedbackSlot] = useState<number | null>(null);
@@ -56,7 +62,16 @@ export function WorldViewport({
     controllerRef.current = controller;
 
     const unsubWorldState = bus.on('world:stateUpdated', (state) => {
+      // The scene needs 60 Hz state internally; React only needs a readable HUD.
+      const now =
+        typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (now - lastPositionPushRef.current < 100) return;
+      lastPositionPushRef.current = now;
       setWorldPosition(state);
+    });
+
+    const unsubStats = bus.on('world:statsUpdated', (stats) => {
+      setWorldStats(stats);
     });
 
     const unsubSeason = bus.on('world:seasonChanged', ({ season }) => {
@@ -75,6 +90,7 @@ export function WorldViewport({
 
     return () => {
       unsubWorldState();
+      unsubStats();
       unsubSeason();
       unsubSaveCompleted();
       unsubPresetSwitched();
@@ -119,6 +135,7 @@ export function WorldViewport({
         registry={registry}
         runSave={runSave}
         worldPosition={worldPosition}
+        worldStats={worldStats}
         activeSeason={activeSeason}
         saveSlots={saveSlots}
         activeSlotIndex={activeSlotIndex}

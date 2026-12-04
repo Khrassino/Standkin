@@ -234,6 +234,32 @@ export interface ZonePropDef {
   seasonSprites?: Partial<Record<TreeSeasonId, PropSpriteId>>;
 }
 
+export interface ZoneSeasonGroundPaletteDef {
+  base: string;
+  accent: string;
+  moss: string;
+  soil: string;
+  litter: string;
+  snow: string;
+}
+
+/**
+ * Optional procedural layer for a zone. Authored trees/props/obstacles remain
+ * valid and are merged on top of the generated chunks; generated content only
+ * appears outside `authoredRadius` around the spawn.
+ */
+export interface ZoneGeneratorDef {
+  seed: number;
+  chunkSize: number;
+  tileSize: number;
+  clearingRadius: number;
+  authoredRadius: number;
+  treesPerChunk: number;
+  propsPerChunk: number;
+  seasonPalettes: Record<TreeSeasonId, ZoneSeasonGroundPaletteDef>;
+  snowCover: Partial<Record<TreeSeasonId, number>>;
+}
+
 export interface ZoneDef {
   id: string;
   name: LocalizedText;
@@ -256,6 +282,7 @@ export interface ZoneDef {
   obstacles: ZoneObstacleDef[];
   trees: ZoneTreeDef[];
   props: ZonePropDef[];
+  generator?: ZoneGeneratorDef;
 }
 
 export interface ZonesDataCatalog {
@@ -337,6 +364,10 @@ const TREE_SEASON_IDS: readonly TreeSeasonId[] = [
   'winter',
   'winter_snow',
 ];
+
+export function isTreeSeasonId(value: unknown): value is TreeSeasonId {
+  return typeof value === 'string' && (TREE_SEASON_IDS as readonly string[]).includes(value);
+}
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -1164,6 +1195,169 @@ export function validatePresetsCatalog(
   };
 }
 
+function parseZoneGenerator(
+  file: string,
+  baseField: string,
+  raw: unknown
+): ZoneGeneratorDef {
+  const obj = assertObject(file, baseField, raw);
+  const seed = assertFiniteNumber(file, `${baseField}.seed`, obj.seed);
+  const chunkSize = assertFiniteNumber(file, `${baseField}.chunkSize`, obj.chunkSize);
+  const tileSize = assertFiniteNumber(file, `${baseField}.tileSize`, obj.tileSize);
+
+  if (!Number.isInteger(seed)) {
+    throw new ContentValidationError(
+      file,
+      `${baseField}.seed`,
+      'seed must be a 32-bit integer.'
+    );
+  }
+  if (!Number.isInteger(chunkSize)) {
+    throw new ContentValidationError(
+      file,
+      `${baseField}.chunkSize`,
+      'chunkSize must be an integer number of pixels.'
+    );
+  }
+  if (!Number.isInteger(tileSize)) {
+    throw new ContentValidationError(
+      file,
+      `${baseField}.tileSize`,
+      'tileSize must be an integer number of pixels.'
+    );
+  }
+
+  if (chunkSize < 128 || chunkSize > 4096) {
+    throw new ContentValidationError(
+      file,
+      `${baseField}.chunkSize`,
+      'chunkSize must be between 128 and 4096 px.'
+    );
+  }
+  if (tileSize < 8 || tileSize > 256) {
+    throw new ContentValidationError(
+      file,
+      `${baseField}.tileSize`,
+      'tileSize must be between 8 and 256 px.'
+    );
+  }
+  if (chunkSize % tileSize !== 0) {
+    throw new ContentValidationError(
+      file,
+      `${baseField}.tileSize`,
+      'chunkSize must be an exact multiple of tileSize.'
+    );
+  }
+
+  const clearingRadius = assertFiniteNumber(
+    file,
+    `${baseField}.clearingRadius`,
+    obj.clearingRadius
+  );
+  const authoredRadius = assertFiniteNumber(
+    file,
+    `${baseField}.authoredRadius`,
+    obj.authoredRadius
+  );
+  if (clearingRadius < 0) {
+    throw new ContentValidationError(
+      file,
+      `${baseField}.clearingRadius`,
+      'clearingRadius must be >= 0.'
+    );
+  }
+  if (authoredRadius < clearingRadius) {
+    throw new ContentValidationError(
+      file,
+      `${baseField}.authoredRadius`,
+      'authoredRadius must be >= clearingRadius.'
+    );
+  }
+
+  const treesPerChunk = assertFiniteNumber(
+    file,
+    `${baseField}.treesPerChunk`,
+    obj.treesPerChunk
+  );
+  const propsPerChunk = assertFiniteNumber(
+    file,
+    `${baseField}.propsPerChunk`,
+    obj.propsPerChunk
+  );
+  if (!Number.isInteger(treesPerChunk) || treesPerChunk < 0 || treesPerChunk > 200) {
+    throw new ContentValidationError(
+      file,
+      `${baseField}.treesPerChunk`,
+      'treesPerChunk must be an integer between 0 and 200.'
+    );
+  }
+  if (!Number.isInteger(propsPerChunk) || propsPerChunk < 0 || propsPerChunk > 500) {
+    throw new ContentValidationError(
+      file,
+      `${baseField}.propsPerChunk`,
+      'propsPerChunk must be an integer between 0 and 500.'
+    );
+  }
+
+  const palettesRaw = assertObject(
+    file,
+    `${baseField}.seasonPalettes`,
+    obj.seasonPalettes
+  );
+  const seasonPalettes = {} as Record<TreeSeasonId, ZoneSeasonGroundPaletteDef>;
+  for (const season of TREE_SEASON_IDS) {
+    const paletteField = `${baseField}.seasonPalettes.${season}`;
+    const paletteRaw = assertObject(file, paletteField, palettesRaw[season]);
+    seasonPalettes[season] = {
+      base: assertHexColor(file, `${paletteField}.base`, paletteRaw.base),
+      accent: assertHexColor(file, `${paletteField}.accent`, paletteRaw.accent),
+      moss: assertHexColor(file, `${paletteField}.moss`, paletteRaw.moss),
+      soil: assertHexColor(file, `${paletteField}.soil`, paletteRaw.soil),
+      litter: assertHexColor(file, `${paletteField}.litter`, paletteRaw.litter),
+      snow: assertHexColor(file, `${paletteField}.snow`, paletteRaw.snow),
+    };
+  }
+
+  const snowCover: Partial<Record<TreeSeasonId, number>> = {};
+  if (obj.snowCover !== undefined) {
+    const snowRaw = assertObject(file, `${baseField}.snowCover`, obj.snowCover);
+    for (const [seasonKey, snowValue] of Object.entries(snowRaw)) {
+      if (!TREE_SEASON_IDS.includes(seasonKey as TreeSeasonId)) {
+        throw new ContentValidationError(
+          file,
+          `${baseField}.snowCover.${seasonKey}`,
+          `Unsupported season key "${seasonKey}".`
+        );
+      }
+      const cover = assertFiniteNumber(
+        file,
+        `${baseField}.snowCover.${seasonKey}`,
+        snowValue
+      );
+      if (cover < 0 || cover > 1) {
+        throw new ContentValidationError(
+          file,
+          `${baseField}.snowCover.${seasonKey}`,
+          'Snow cover must be between 0 and 1.'
+        );
+      }
+      snowCover[seasonKey as TreeSeasonId] = cover;
+    }
+  }
+
+  return {
+    seed,
+    chunkSize,
+    tileSize,
+    clearingRadius,
+    authoredRadius,
+    treesPerChunk,
+    propsPerChunk,
+    seasonPalettes,
+    snowCover,
+  };
+}
+
 export function validateZonesCatalog(
   raw: unknown,
   file = 'data/zones.json'
@@ -1492,6 +1686,11 @@ export function validateZonesCatalog(
       };
     });
 
+    const generator =
+      obj.generator === undefined
+        ? undefined
+        : parseZoneGenerator(file, `zones[${idx}].generator`, obj.generator);
+
     return {
       id,
       name: assertLocalizedText(file, `zones[${idx}].name`, obj.name),
@@ -1505,6 +1704,7 @@ export function validateZonesCatalog(
       obstacles,
       trees,
       props,
+      ...(generator ? { generator } : {}),
     };
   });
 

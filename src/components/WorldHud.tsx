@@ -1,5 +1,9 @@
 import { ContentRegistry, TreeSeasonId, getLocalizedText } from '../game/dataValidator';
-import { GameEventBus, WorldStateUpdatedEvent } from '../game/events';
+import {
+  GameEventBus,
+  WorldStateUpdatedEvent,
+  WorldStatsUpdatedEvent,
+} from '../game/events';
 import { GameRunSave, SaveSlotRecord } from '../game/saves';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
 
@@ -9,6 +13,7 @@ interface WorldHudProps {
   registry: ContentRegistry;
   runSave: GameRunSave;
   worldPosition: WorldStateUpdatedEvent;
+  worldStats: WorldStatsUpdatedEvent | null;
   activeSeason: TreeSeasonId;
   saveSlots: SaveSlotRecord[];
   activeSlotIndex: number | null;
@@ -25,6 +30,7 @@ export function WorldHud({
   registry,
   runSave,
   worldPosition,
+  worldStats,
   activeSeason,
   saveSlots,
   activeSlotIndex,
@@ -171,6 +177,44 @@ export function WorldHud({
           <span className="border border-white/10 bg-[#090A0C]/80 px-3 py-1.5 text-[11px] uppercase tracking-[0.14em] text-[#8E9196]">
             {t.controlsHint}
           </span>
+        </div>
+      )}
+
+      {/* Performance instrumentation (fixed bottom-right, non-interactive) */}
+      {worldStats && !paused && (
+        <div
+          data-testid="hud-perf"
+          className="pointer-events-none fixed bottom-4 right-4 z-20 border border-white/12 bg-[#090A0C]/88 px-3 py-2 font-mono-tabular text-[10px] leading-relaxed text-[#8E9196]"
+        >
+          <div className="flex items-center gap-3">
+            <span className="uppercase tracking-[0.18em] text-[#B6B2A8]">perf</span>
+            <span
+              className={
+                worldStats.fps >= 55
+                  ? 'text-[#8FB88A]'
+                  : worldStats.fps >= 35
+                    ? 'text-[#D6B36A]'
+                    : 'text-[#D27B6B]'
+              }
+            >
+              {worldStats.fps.toFixed(1)} fps
+            </span>
+          </div>
+          <div>
+            chunks {worldStats.chunksLoaded}/{worldStats.totalChunks} · tex{' '}
+            {worldStats.groundTextures}
+          </div>
+          <div>
+            trees {worldStats.visibleTrees} · props {worldStats.visibleProps}
+          </div>
+          <div>
+            sprites {worldStats.treeSprites + worldStats.propSprites} · bakes{' '}
+            {worldStats.bakeQueue}
+          </div>
+          <div>
+            bake {worldStats.lastBakeMs}ms · gen {worldStats.generatedChunks}
+          </div>
+          <div className="text-[#6F7378]">{worldStats.season}</div>
         </div>
       )}
 

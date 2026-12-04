@@ -1,5 +1,10 @@
 import { normalizeAngle } from './characterBody';
-import { ContentRegistry, ZoneDef, ZoneObstacleDef } from './dataValidator';
+import {
+  ContentRegistry,
+  TreeSeasonId,
+  ZoneDef,
+  ZoneObstacleDef,
+} from './dataValidator';
 import { GameEventBus, WorldInputEvent, WorldStateUpdatedEvent } from './events';
 import {
   GameRunSave,
@@ -8,6 +13,7 @@ import {
   saveRunToSlot,
   switchSavePresetFlagsOnly,
 } from './saves';
+import { TerrainWorld, createTerrainWorld } from './terrain/terrainWorld';
 
 export interface WorldPlayerState {
   zoneId: string;
@@ -110,9 +116,15 @@ function resolveObstacleCollision(
 export class WorldSimulation {
   private state: WorldPlayerState;
   private readonly zone: ZoneDef;
+  private readonly terrain?: TerrainWorld;
 
-  constructor(zone: ZoneDef, initial?: Partial<WorldPlayerState>) {
+  constructor(
+    zone: ZoneDef,
+    initial?: Partial<WorldPlayerState>,
+    terrain?: TerrainWorld
+  ) {
     this.zone = zone;
+    this.terrain = terrain;
     this.state = {
       zoneId: zone.id,
       x: initial?.x ?? zone.spawn.x,
@@ -142,13 +154,19 @@ export class WorldSimulation {
     let nextY = this.state.y + my * this.zone.playerMoveSpeed * dt;
 
     const r = this.zone.playerCollisionRadius;
-    for (const obstacle of this.zone.obstacles) {
+    const obstacles = this.terrain
+      ? this.terrain.queryObstaclesNear(nextX, nextY, r)
+      : this.zone.obstacles;
+    for (const obstacle of obstacles) {
       const resolved = resolveObstacleCollision(nextX, nextY, r, obstacle);
       nextX = resolved.x;
       nextY = resolved.y;
     }
 
-    for (const tree of this.zone.trees) {
+    const treeCandidates = this.terrain
+      ? this.terrain.queryTreesNear(nextX, nextY, r + 48)
+      : this.zone.trees;
+    for (const tree of treeCandidates) {
       const resolved = resolveCircleVsCircle(
         nextX,
         nextY,
@@ -188,6 +206,7 @@ export class WorldSimulation {
 export interface WorldSystemsHandle {
   getRunSave: () => GameRunSave;
   getZone: () => ZoneDef;
+  getTerrain: () => TerrainWorld;
   dispose: () => void;
 }
 
@@ -206,6 +225,9 @@ export function createWorldSystemsBridge(
     registry.zones.zones.find((z) => z.id === registry.zones.defaultZoneId) ??
     registry.zones.zones[0];
 
+  const initialSeason: TreeSeasonId =
+    initialRunSave.world.season ?? zone.defaultSeason;
+
   let currentRunSave: GameRunSave = {
     ...initialRunSave,
     world: {
@@ -213,16 +235,19 @@ export function createWorldSystemsBridge(
       x: initialRunSave.world.x,
       y: initialRunSave.world.y,
       facingAngle: initialRunSave.world.facingAngle,
+      season: initialSeason,
     },
   };
 
-  const sim = new WorldSimulation(zone, currentRunSave.world);
+  const terrain = createTerrainWorld(zone);
+  const sim = new WorldSimulation(zone, currentRunSave.world, terrain);
 
   const unsubInput = bus.on('world:input', (input) => {
     const updated = sim.step(input);
     currentRunSave = {
       ...currentRunSave,
       world: {
+        ...currentRunSave.world,
         zoneId: updated.zoneId,
         x: updated.x,
         y: updated.y,
@@ -230,6 +255,13 @@ export function createWorldSystemsBridge(
       },
     };
     bus.emit('world:stateUpdated', updated);
+  });
+
+  const unsubSeason = bus.on('world:seasonChanged', ({ season }) => {
+    currentRunSave = {
+      ...currentRunSave,
+      world: { ...currentRunSave.world, season },
+    };
   });
 
   const unsubSave = bus.on('save:requested', ({ slotIndex }) => {
@@ -268,8 +300,10 @@ export function createWorldSystemsBridge(
   return {
     getRunSave: () => currentRunSave,
     getZone: () => zone,
+    getTerrain: () => terrain,
     dispose: () => {
       unsubInput();
+      unsubSeason();
       unsubSave();
       unsubPresetSwitch();
     },

@@ -23,6 +23,22 @@ export interface WorldStateUpdatedEvent {
   moving: boolean;
 }
 
+export interface WorldStatsUpdatedEvent {
+  zoneId: string;
+  fps: number;
+  chunksLoaded: number;
+  totalChunks: number;
+  groundTextures: number;
+  treeSprites: number;
+  propSprites: number;
+  visibleTrees: number;
+  visibleProps: number;
+  bakeQueue: number;
+  lastBakeMs: number;
+  generatedChunks: number;
+  season: TreeSeasonId;
+}
+
 export interface GameEventMap {
   'content:loaded': { registry: ContentRegistry };
   'content:error': ContentValidationErrorPayload;
@@ -30,6 +46,7 @@ export interface GameEventMap {
   'world:enterRequested': { runSave: GameRunSave; activeSlotIndex: number | null };
   'world:input': WorldInputEvent;
   'world:stateUpdated': WorldStateUpdatedEvent;
+  'world:statsUpdated': WorldStatsUpdatedEvent;
   'world:seasonChangeRequested': { season: TreeSeasonId };
   'world:seasonChanged': { season: TreeSeasonId };
   'save:requested': { slotIndex: number };
