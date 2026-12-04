@@ -33,6 +33,9 @@ function buildFlatChunk(zone: ZoneDef, cx: number, cy: number, chunkSize: number
   const tilesPerSide = Math.floor(chunkSize / tileSize);
   const tileCount = tilesPerSide * tilesPerSide;
   const materials = new Uint8Array(tileCount);
+  const mossWeights = new Uint8Array(tileCount);
+  const soilWeights = new Uint8Array(tileCount);
+  const litterWeights = new Uint8Array(tileCount);
   const shades = new Uint8Array(tileCount);
   const snowMask = new Uint8Array(tileCount);
   shades.fill(128);
@@ -46,6 +49,9 @@ function buildFlatChunk(zone: ZoneDef, cx: number, cy: number, chunkSize: number
     tileSize,
     tilesPerSide,
     materials,
+    mossWeights,
+    soilWeights,
+    litterWeights,
     shades,
     snowMask,
     trees: [],
@@ -59,7 +65,18 @@ function generateMaterials(
   chunk: TerrainChunk,
   seed: number
 ): void {
-  const { materials, shades, snowMask, tilesPerSide, tileSize, originX, originY } = chunk;
+  const {
+    materials,
+    mossWeights,
+    soilWeights,
+    litterWeights,
+    shades,
+    snowMask,
+    tilesPerSide,
+    tileSize,
+    originX,
+    originY,
+  } = chunk;
 
   for (let ty = 0; ty < tilesPerSide; ty++) {
     for (let tx = 0; tx < tilesPerSide; tx++) {
@@ -67,25 +84,43 @@ function generateMaterials(
       const wx = originX + (tx + 0.5) * tileSize;
       const wy = originY + (ty + 0.5) * tileSize;
 
-      const elevation = fbm2D(wx * 0.0019, wy * 0.0019, seed + 17, 4);
-      const moisture = fbm2D(wx * 0.0031 + 97, wy * 0.0031 - 31, seed + 53, 3);
-      const detail = fbm2D(wx * 0.011, wy * 0.011, seed + 101, 2);
+      // Gentle low-frequency domain warp breaks axis-aligned noise edges.
+      const warpX = (fbm2D(wx * 0.0014 + 13, wy * 0.0014 - 29, seed + 7, 2) - 0.5) * 180;
+      const warpY = (fbm2D(wx * 0.0014 - 41, wy * 0.0014 + 59, seed + 11, 2) - 0.5) * 180;
+      const sx = wx + warpX;
+      const sy = wy + warpY;
+
+      const elevation = fbm2D(sx * 0.0016, sy * 0.0016, seed + 17, 4);
+      const moisture = fbm2D(sx * 0.0024 + 97, sy * 0.0024 - 31, seed + 53, 3);
+      const detail = fbm2D(sx * 0.0062, sy * 0.0062, seed + 101, 3);
+      const microTone = fbm2D(wx * 0.0038 - 19, wy * 0.0038 + 73, seed + 131, 2);
+
+      // Wide feather intervals prevent abrupt 1-tile jumps between ground materials.
+      const mossW = smoothRange(0.46, 0.72, moisture);
+      const soilW = smoothRange(0.51, 0.27, elevation) * (1 - mossW * 0.72);
+      const litterW =
+        smoothRange(0.47, 0.74, detail) *
+        smoothRange(0.62, 0.34, moisture) *
+        (1 - soilW * 0.65);
 
       let material: TerrainMaterialId = TERRAIN_MATERIAL.BASE;
-      if (moisture > 0.6) {
+      if (mossW >= 0.45 && mossW >= soilW && mossW >= litterW) {
         material = TERRAIN_MATERIAL.MOSS;
-      } else if (elevation < 0.42) {
+      } else if (soilW >= 0.42 && soilW >= litterW) {
         material = TERRAIN_MATERIAL.SOIL;
-      } else if (detail > 0.63 && moisture < 0.5) {
+      } else if (litterW >= 0.42) {
         material = TERRAIN_MATERIAL.LITTER;
       }
 
       const snowSignal =
-        moisture * 0.62 + (1 - elevation) * 0.38 + (detail - 0.5) * 0.18;
+        moisture * 0.58 + (1 - elevation) * 0.36 + (detail - 0.5) * 0.16;
 
       materials[index] = material;
-      shades[index] = clampByte((0.7 + detail * 0.34) * 128);
-      snowMask[index] = clampByte(smoothRange(0.45, 0.8, snowSignal) * 255);
+      mossWeights[index] = clampByte(mossW * 255);
+      soilWeights[index] = clampByte(soilW * 255);
+      litterWeights[index] = clampByte(litterW * 255);
+      shades[index] = clampByte((0.83 + microTone * 0.2 + (elevation - 0.5) * 0.14) * 128);
+      snowMask[index] = clampByte(smoothRange(0.42, 0.82, snowSignal) * 255);
     }
   }
 }

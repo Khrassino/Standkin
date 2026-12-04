@@ -33,7 +33,7 @@ const DEPTH_BUSH = 8;
 const DEPTH_CANOPY = 30;
 
 const GROUND_BLEED = 1;
-const REBAKE_BUDGET_PER_FRAME = 1;
+const REBAKE_BUDGET_PER_FRAME = 2;
 
 const WHITE: Rgb = { r: 255, g: 255, b: 255 };
 
@@ -270,15 +270,19 @@ export class TerrainChunkRenderer {
     }
 
     let processed = 0;
-    for (const [key, visual] of this.pendingRebake) {
+    for (const onlyVisible of [true, false]) {
       if (processed >= REBAKE_BUDGET_PER_FRAME) break;
-      if (!this.loaded.has(key)) {
+      for (const [key, visual] of this.pendingRebake) {
+        if (processed >= REBAKE_BUDGET_PER_FRAME) break;
+        if (!this.loaded.has(key)) {
+          this.pendingRebake.delete(key);
+          continue;
+        }
+        if (onlyVisible && !visual.groundInView) continue;
+        this.rebakeChunkGround(visual);
         this.pendingRebake.delete(key);
-        continue;
+        processed++;
       }
-      this.rebakeChunkGround(visual);
-      this.pendingRebake.delete(key);
-      processed++;
     }
 
     this.updateCameraVisibility(camera);
@@ -672,26 +676,30 @@ export class TerrainChunkRenderer {
     ctx.clearRect(0, 0, textureSize, textureSize);
 
     const baseRgb = hexToRgb(palette.base);
-    const materialColors: Rgb[] = [
-      baseRgb,
-      hexToRgb(palette.moss),
-      hexToRgb(palette.soil),
-      hexToRgb(palette.litter),
-    ];
+    const mossRgb = hexToRgb(palette.moss);
+    const soilRgb = hexToRgb(palette.soil);
+    const litterRgb = hexToRgb(palette.litter);
     const snowRgb = hexToRgb(palette.snow);
 
-    // The material map is painted at one pixel per tile and then upscaled with
-    // smoothing. Filling hard 16 px squares made the snow read as a debug
-    // checkerboard; bilinear upscaling turns the same data into soft soil and
-    // snow drifts. A one-tile border samples the neighbours so chunk seams do
-    // not appear.
-    this.paintMaterialBase(ctx, chunk, profile, materialColors, baseRgb, snowRgb);
+    // Paint continuous multi-layer material weights with a 2-tile neighbour
+    // margin + 3x3 smoothing filter, then upscale smoothly so transitions have
+    // soft organic gradients instead of hard polygonal edges or chunk seams.
+    this.paintMaterialBase(
+      ctx,
+      chunk,
+      profile,
+      baseRgb,
+      mossRgb,
+      soilRgb,
+      litterRgb,
+      snowRgb
+    );
 
-    // Broad, low-alpha colour drift breaks up the flat per-chunk average.
-    this.paintTonalPatches(ctx, chunk);
+    // Broad, low-alpha colour drift sampled across neighbouring chunks so patches never clip at seams.
+    this.paintTonalPatches(ctx, chunk, textureSize);
 
-    // Spawn clearing accent, blended across chunk boundaries.
-    const accentRadius = this.terrain.getAccentRadius() + 170;
+    // Spawn clearing accent, softly blended across chunk boundaries.
+    const accentRadius = this.terrain.getAccentRadius() + 210;
     const spawn = this.zone.spawn;
     const accentX = localOffset + spawn.x - chunk.originX;
     const accentY = localOffset + spawn.y - chunk.originY;
@@ -709,8 +717,8 @@ export class TerrainChunkRenderer {
         accentY,
         accentRadius
       );
-      gradient.addColorStop(0, rgbaFromHex(palette.accent, 0.9));
-      gradient.addColorStop(0.55, rgbaFromHex(palette.accent, 0.45));
+      gradient.addColorStop(0, rgbaFromHex(palette.accent, 0.56));
+      gradient.addColorStop(0.55, rgbaFromHex(palette.accent, 0.24));
       gradient.addColorStop(1, rgbaFromHex(palette.accent, 0));
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, textureSize, textureSize);
@@ -793,20 +801,22 @@ export class TerrainChunkRenderer {
   }
 
   /**
-   * Paints the tile material map into a tiny canvas (one pixel per tile) and
-   * upscales it with smoothing. Sampling one tile of margin from the
-   * neighbours keeps the interpolation continuous across chunk borders.
+   * Paints continuous multi-layer material weights into a low-res buffer with a
+   * 2-tile neighbour margin, applies a gentle 3x3 kernel filter to erase grid
+   * faceting, and upscales smoothly onto the chunk texture.
    */
   private paintMaterialBase(
     ctx: CanvasRenderingContext2D,
     chunk: TerrainChunk,
     profile: TerrainSeasonProfile,
-    materialColors: Rgb[],
     baseRgb: Rgb,
+    mossRgb: Rgb,
+    soilRgb: Rgb,
+    litterRgb: Rgb,
     snowRgb: Rgb
   ): void {
     const tilesPerSide = chunk.tilesPerSide;
-    const margin = 1;
+    const margin = 2;
     const sourceSize = tilesPerSide + margin * 2;
     const tileCanvas = document.createElement('canvas');
     tileCanvas.width = sourceSize;
@@ -816,8 +826,10 @@ export class TerrainChunkRenderer {
 
     const totalTilesX = this.terrain.chunkCountX * tilesPerSide;
     const totalTilesY = this.terrain.chunkCountY * tilesPerSide;
-    const image = tileCtx.createImageData(sourceSize, sourceSize);
-    const data = image.data;
+    const pixelCount = sourceSize * sourceSize;
+    const rawR = new Float32Array(pixelCount);
+    const rawG = new Float32Array(pixelCount);
+    const rawB = new Float32Array(pixelCount);
 
     for (let ty = -margin; ty < tilesPerSide + margin; ty++) {
       for (let tx = -margin; tx < tilesPerSide + margin; tx++) {
@@ -836,11 +848,17 @@ export class TerrainChunkRenderer {
         if (neighbour) {
           const index =
             (gy - cy * tilesPerSide) * tilesPerSide + (gx - cx * tilesPerSide);
-          const material =
-            (neighbour.materials[index] as TerrainMaterialId) ?? 0;
-          const color = materialColors[material] ?? baseRgb;
+          const mossW = (neighbour.mossWeights[index] ?? 0) / 255;
+          const soilW = (neighbour.soilWeights[index] ?? 0) / 255;
+          const litterW = (neighbour.litterWeights[index] ?? 0) / 255;
+
+          // Smooth sequential layering: base -> litter -> soil -> moss.
+          pixel = mixRgb(baseRgb, litterRgb, litterW * 0.86);
+          pixel = mixRgb(pixel, soilRgb, soilW * 0.88);
+          pixel = mixRgb(pixel, mossRgb, mossW * 0.88);
+
           const shade = (neighbour.shades[index] ?? 128) / 128;
-          pixel = shadeRgb(color, shade);
+          pixel = shadeRgb(pixel, shade);
 
           const snowAmount =
             (profile.snowCover * (neighbour.snowMask[index] ?? 0)) / 255;
@@ -849,19 +867,72 @@ export class TerrainChunkRenderer {
           }
         }
 
-        const offset =
-          ((ty + margin) * sourceSize + (tx + margin)) * 4;
-        data[offset] = pixel.r;
-        data[offset + 1] = pixel.g;
-        data[offset + 2] = pixel.b;
+        const idx = (ty + margin) * sourceSize + (tx + margin);
+        rawR[idx] = pixel.r;
+        rawG[idx] = pixel.g;
+        rawB[idx] = pixel.b;
+      }
+    }
+
+    // 3x3 tent smoothing ([1,2,1] separable) removes diagonal bilinear faceting
+    // across neighbouring tiles while preserving seamless chunk borders.
+    const image = tileCtx.createImageData(sourceSize, sourceSize);
+    const data = image.data;
+    for (let y = 0; y < sourceSize; y++) {
+      const y0 = y > 0 ? y - 1 : 0;
+      const y1 = y;
+      const y2 = y + 1 < sourceSize ? y + 1 : sourceSize - 1;
+      for (let x = 0; x < sourceSize; x++) {
+        const x0 = x > 0 ? x - 1 : 0;
+        const x1 = x;
+        const x2 = x + 1 < sourceSize ? x + 1 : sourceSize - 1;
+
+        const r =
+          (rawR[y0 * sourceSize + x0] +
+            rawR[y0 * sourceSize + x1] * 2 +
+            rawR[y0 * sourceSize + x2] +
+            rawR[y1 * sourceSize + x0] * 2 +
+            rawR[y1 * sourceSize + x1] * 4 +
+            rawR[y1 * sourceSize + x2] * 2 +
+            rawR[y2 * sourceSize + x0] +
+            rawR[y2 * sourceSize + x1] * 2 +
+            rawR[y2 * sourceSize + x2]) /
+          16;
+        const g =
+          (rawG[y0 * sourceSize + x0] +
+            rawG[y0 * sourceSize + x1] * 2 +
+            rawG[y0 * sourceSize + x2] +
+            rawG[y1 * sourceSize + x0] * 2 +
+            rawG[y1 * sourceSize + x1] * 4 +
+            rawG[y1 * sourceSize + x2] * 2 +
+            rawG[y2 * sourceSize + x0] +
+            rawG[y2 * sourceSize + x1] * 2 +
+            rawG[y2 * sourceSize + x2]) /
+          16;
+        const b =
+          (rawB[y0 * sourceSize + x0] +
+            rawB[y0 * sourceSize + x1] * 2 +
+            rawB[y0 * sourceSize + x2] +
+            rawB[y1 * sourceSize + x0] * 2 +
+            rawB[y1 * sourceSize + x1] * 4 +
+            rawB[y1 * sourceSize + x2] * 2 +
+            rawB[y2 * sourceSize + x0] +
+            rawB[y2 * sourceSize + x1] * 2 +
+            rawB[y2 * sourceSize + x2]) /
+          16;
+
+        const offset = (y * sourceSize + x) * 4;
+        data[offset] = Math.round(r);
+        data[offset + 1] = Math.round(g);
+        data[offset + 2] = Math.round(b);
         data[offset + 3] = 255;
       }
     }
 
-    // putImageData is far cheaper than one fillRect/fillStyle per tile.
     tileCtx.putImageData(image, 0, 0);
 
     ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     const span = chunk.size + margin * 2 * chunk.tileSize;
     ctx.drawImage(
       tileCanvas,
@@ -874,10 +945,10 @@ export class TerrainChunkRenderer {
 
   private paintTonalPatches(
     ctx: CanvasRenderingContext2D,
-    chunk: TerrainChunk
+    chunk: TerrainChunk,
+    textureSize: number
   ): void {
     const palette = this.terrain.getSeasonProfile(this.season).palette;
-    const random = mulberry32(hash32(chunk.cx, chunk.cy, 771));
     const colors: Rgb[] = [
       hexToRgb(palette.moss),
       hexToRgb(palette.soil),
@@ -885,16 +956,34 @@ export class TerrainChunkRenderer {
       hexToRgb(palette.accent),
     ];
 
-    for (let i = 0; i < 4; i++) {
-      const x = GROUND_BLEED + random() * chunk.size;
-      const y = GROUND_BLEED + random() * chunk.size;
-      const radius = 110 + random() * 190;
-      const color = colors[Math.floor(random() * colors.length)];
-      const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
-      gradient.addColorStop(0, rgbaCss(color, 0.12));
-      gradient.addColorStop(1, rgbaCss(color, 0));
-      ctx.fillStyle = gradient;
-      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const ncx = chunk.cx + dx;
+        const ncy = chunk.cy + dy;
+        const random = mulberry32(hash32(ncx, ncy, 771));
+        for (let i = 0; i < 4; i++) {
+          const worldX = ncx * chunk.size + random() * chunk.size;
+          const worldY = ncy * chunk.size + random() * chunk.size;
+          const radius = 140 + random() * 210;
+          const color = colors[Math.floor(random() * colors.length)];
+          const lx = GROUND_BLEED + worldX - chunk.originX;
+          const ly = GROUND_BLEED + worldY - chunk.originY;
+          if (
+            lx + radius < 0 ||
+            ly + radius < 0 ||
+            lx - radius > textureSize ||
+            ly - radius > textureSize
+          ) {
+            continue;
+          }
+          const gradient = ctx.createRadialGradient(lx, ly, 0, lx, ly, radius);
+          gradient.addColorStop(0, rgbaCss(color, 0.085));
+          gradient.addColorStop(0.55, rgbaCss(color, 0.035));
+          gradient.addColorStop(1, rgbaCss(color, 0));
+          ctx.fillStyle = gradient;
+          ctx.fillRect(lx - radius, ly - radius, radius * 2, radius * 2);
+        }
+      }
     }
   }
 
@@ -904,11 +993,11 @@ export class TerrainChunkRenderer {
     profile: TerrainSeasonProfile
   ): void {
     const palette = profile.palette;
-    const mossLit = mixRgb(hexToRgb(palette.moss), WHITE, 0.3);
-    const mossDark = shadeRgb(hexToRgb(palette.moss), 0.7);
-    const soilLit = mixRgb(hexToRgb(palette.soil), WHITE, 0.24);
-    const soilDark = shadeRgb(hexToRgb(palette.soil), 0.68);
-    const litterLit = mixRgb(hexToRgb(palette.litter), WHITE, 0.28);
+    const mossLit = mixRgb(hexToRgb(palette.moss), WHITE, 0.28);
+    const mossDark = shadeRgb(hexToRgb(palette.moss), 0.74);
+    const soilLit = mixRgb(hexToRgb(palette.soil), WHITE, 0.22);
+    const soilDark = shadeRgb(hexToRgb(palette.soil), 0.72);
+    const litterLit = mixRgb(hexToRgb(palette.litter), WHITE, 0.24);
     const random = mulberry32(hash32(chunk.cx, chunk.cy, 3571));
     const tileSize = chunk.tileSize;
     const tilesPerSide = chunk.tilesPerSide;
@@ -916,60 +1005,56 @@ export class TerrainChunkRenderer {
     for (let ty = 0; ty < tilesPerSide; ty++) {
       for (let tx = 0; tx < tilesPerSide; tx++) {
         const index = ty * tilesPerSide + tx;
-        const material = chunk.materials[index] as TerrainMaterialId;
+        const mossW = (chunk.mossWeights[index] ?? 0) / 255;
+        const soilW = (chunk.soilWeights[index] ?? 0) / 255;
+        const litterW = (chunk.litterWeights[index] ?? 0) / 255;
         const snowAmount =
           (profile.snowCover * (chunk.snowMask[index] ?? 0)) / 255;
-        const exposed = 1 - Math.min(1, snowAmount * 1.3);
+        const exposed = 1 - Math.min(1, snowAmount * 1.25);
         const x = GROUND_BLEED + tx * tileSize + random() * tileSize;
         const y = GROUND_BLEED + ty * tileSize + random() * tileSize;
 
         if (snowAmount > 0.35) {
-          if (random() < 0.22) {
-            ctx.fillStyle = `rgba(255, 255, 255, ${0.05 + random() * 0.07})`;
+          if (random() < 0.2) {
+            ctx.fillStyle = `rgba(255, 255, 255, ${0.04 + random() * 0.06})`;
             ctx.fillRect(x, y, 1, 1);
           }
-          if (random() < 0.06) {
-            ctx.fillStyle = 'rgba(30, 46, 56, 0.07)';
+          if (random() < 0.05) {
+            ctx.fillStyle = 'rgba(30, 46, 56, 0.055)';
             ctx.fillRect(x, y, 2, 1);
           }
           if (exposed < 0.25) continue;
         }
 
-        if (material === TERRAIN_MATERIAL.MOSS) {
-          if (random() < 0.55) {
-            ctx.fillStyle = rgbaCss(random() < 0.5 ? mossLit : mossDark, 0.22);
-            for (let dot = 0; dot < 3; dot++) {
-              ctx.fillRect(
-                x + (random() - 0.5) * 9,
-                y + (random() - 0.5) * 9,
-                1,
-                1
-              );
-            }
-          }
-        } else if (material === TERRAIN_MATERIAL.SOIL) {
-          if (random() < 0.4) {
-            ctx.fillStyle = rgbaCss(soilLit, 0.3);
-            ctx.fillRect(x, y, 1 + Math.floor(random() * 2), 1);
-            ctx.fillStyle = rgbaCss(soilDark, 0.28);
-            ctx.fillRect(x + random() * 4 - 2, y + 1, 2, 1);
-          }
-        } else if (material === TERRAIN_MATERIAL.LITTER) {
-          if (random() < 0.5) {
-            const angle = random() * Math.PI;
-            const length = 3 + random() * 4;
-            ctx.strokeStyle = rgbaCss(litterLit, 0.28);
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.lineTo(
-              x + Math.cos(angle) * length,
-              y + Math.sin(angle) * length
+        if (mossW > 0.35 && random() < mossW * 0.58 * exposed) {
+          ctx.fillStyle = rgbaCss(random() < 0.5 ? mossLit : mossDark, 0.14 * mossW);
+          for (let dot = 0; dot < 3; dot++) {
+            ctx.fillRect(
+              x + (random() - 0.5) * 9,
+              y + (random() - 0.5) * 9,
+              1,
+              1
             );
-            ctx.stroke();
           }
-        } else if (random() < 0.35) {
-          ctx.strokeStyle = rgbaCss(random() < 0.5 ? mossLit : mossDark, 0.24);
+        } else if (soilW > 0.35 && random() < soilW * 0.42 * exposed) {
+          ctx.fillStyle = rgbaCss(soilLit, 0.18 * soilW);
+          ctx.fillRect(x, y, 1 + Math.floor(random() * 2), 1);
+          ctx.fillStyle = rgbaCss(soilDark, 0.16 * soilW);
+          ctx.fillRect(x + random() * 4 - 2, y + 1, 2, 1);
+        } else if (litterW > 0.35 && random() < litterW * 0.48 * exposed) {
+          const angle = random() * Math.PI;
+          const length = 3 + random() * 4;
+          ctx.strokeStyle = rgbaCss(litterLit, 0.19 * litterW);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(
+            x + Math.cos(angle) * length,
+            y + Math.sin(angle) * length
+          );
+          ctx.stroke();
+        } else if (random() < 0.3 * exposed) {
+          ctx.strokeStyle = rgbaCss(random() < 0.5 ? mossLit : mossDark, 0.16);
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.moveTo(x, y);

@@ -25,6 +25,12 @@ export interface TerrainChunk {
   tilesPerSide: number;
   /** Material index per tile (TERRAIN_MATERIAL). */
   materials: Uint8Array;
+  /** Per-tile 0..255 smooth blend weight for moss overlay. */
+  mossWeights: Uint8Array;
+  /** Per-tile 0..255 smooth blend weight for exposed soil overlay. */
+  soilWeights: Uint8Array;
+  /** Per-tile 0..255 smooth blend weight for forest litter overlay. */
+  litterWeights: Uint8Array;
   /** Per-tile 0..255 brightness modulation. */
   shades: Uint8Array;
   /** Per-tile 0..255 snow mask, multiplied by the season snow cover. */

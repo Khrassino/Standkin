@@ -271,3 +271,40 @@ test('simulation collides with generated trees through the terrain broadphase', 
     `expected trunk clearance ${expected}, got ${distance}`
   );
 });
+
+test('terrain material blend weights transition gradually across adjacent tiles', async () => {
+  const zone = await loadTestZone();
+  const chunk = generateChunk(zone, 11, 11);
+  const { tilesPerSide, mossWeights, soilWeights, litterWeights } = chunk;
+
+  let maxDelta = 0;
+  let nonZeroMoss = 0;
+  let intermediateWeights = 0;
+
+  for (let ty = 0; ty < tilesPerSide; ty++) {
+    for (let tx = 0; tx < tilesPerSide; tx++) {
+      const idx = ty * tilesPerSide + tx;
+      if (mossWeights[idx] > 0) nonZeroMoss++;
+      for (const arr of [mossWeights, soilWeights, litterWeights]) {
+        const v = arr[idx];
+        if (v > 10 && v < 245) intermediateWeights++;
+        if (tx + 1 < tilesPerSide) {
+          maxDelta = Math.max(maxDelta, Math.abs(arr[idx + 1] - v));
+        }
+        if (ty + 1 < tilesPerSide) {
+          maxDelta = Math.max(maxDelta, Math.abs(arr[idx + tilesPerSide] - v));
+        }
+      }
+    }
+  }
+
+  assert.ok(nonZeroMoss > 0, 'chunk should contain moss gradients');
+  assert.ok(
+    intermediateWeights > 40,
+    `expected abundant intermediate feathered blend weights, got ${intermediateWeights}`
+  );
+  assert.ok(
+    maxDelta < 120,
+    `adjacent tile blend weight step too abrupt: maxDelta=${maxDelta}`
+  );
+});
