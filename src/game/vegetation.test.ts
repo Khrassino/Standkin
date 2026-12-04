@@ -8,6 +8,15 @@ import type {
   ZoneDef,
   ZoneTreeDef,
 } from './dataValidator';
+import {
+  DEFAULT_DEBUG_LAYER_VISIBILITY,
+  type DebugLayerVisibility,
+} from './events';
+import {
+  PROP_SPRITE_IDS,
+  getPropDebugCategory,
+  type PropDebugCategory,
+} from './propSprites';
 import { TerrainWorld, type TerrainCatalogs } from './terrain/terrainWorld';
 import { WorldSimulation } from './worldSim';
 
@@ -432,4 +441,298 @@ test('authored passage fixtures flag the sub-0.6 m exception', async () => {
   for (const tree of [...normal, ...difficult]) {
     assert.notEqual(tree.exception, true);
   }
+});
+
+test('0.7 m difficult passage triggers sideways orientation and halves speed', async () => {
+  const { zone, catalogs } = await loadFixtures();
+
+  const difficultZone = makePair(zone, 0.7);
+  const terrain = new TerrainWorld(difficultZone, catalogs);
+  const sim = new WorldSimulation(
+    difficultZone,
+    { x: 165, y: 200, facingAngle: 0 },
+    terrain
+  );
+
+  let sawSqueeze = false;
+  let squeezeAngle: number | null = null;
+  let speedWhileSqueezing = 1;
+  for (let i = 0; i < 40; i++) {
+    const state = sim.step({
+      moveX: 1,
+      moveY: 0,
+      aimWorldX: 400,
+      aimWorldY: 200,
+      dt: 0.05,
+    });
+    if (state.squeezing) {
+      sawSqueeze = true;
+      squeezeAngle = state.sidewaysAngle;
+      speedWhileSqueezing = state.speedMultiplier;
+    }
+  }
+
+  assert.equal(sawSqueeze, true, 'must enter squeezing state inside 0.7 m corridor');
+  assert.equal(speedWhileSqueezing, 0.5);
+  assert.ok(squeezeAngle !== null);
+  assert.ok(
+    Math.abs(Math.abs(squeezeAngle!) - Math.PI / 2) < 0.01,
+    `sideways torso must rotate ~90 deg to N-S trunks, got ${squeezeAngle}`
+  );
+});
+
+test('diagonal movement slides smoothly around trunks and blocked pairs without snagging', async () => {
+  const { zone, catalogs } = await loadFixtures();
+
+  // Single trunk diagonal slide (slightly off-center so tangential component slides past trunk)
+  const singleZone = pairZone(zone, [pairTree('diag_single', 200, 200)]);
+  const singleTerrain = new TerrainWorld(singleZone, catalogs);
+  const singleSim = new WorldSimulation(
+    singleZone,
+    { x: 170, y: 192, facingAngle: 0 },
+    singleTerrain
+  );
+
+  for (let i = 0; i < 30; i++) {
+    singleSim.step({
+      moveX: 1,
+      moveY: 0.5,
+      aimWorldX: 400,
+      aimWorldY: 260,
+      dt: 0.05,
+    });
+  }
+  const afterSingle = singleSim.getState();
+  assert.ok(
+    afterSingle.x > 215 && afterSingle.y > 205,
+    `diagonal input should slide past single trunk, ended at (${afterSingle.x}, ${afterSingle.y})`
+  );
+
+  // Blocked 0.5 m pair diagonal slide: must slide south along the pair without crossing x=200
+  const blockedZone = makePair(zone, 0.5, true);
+  const blockedTerrain = new TerrainWorld(blockedZone, catalogs);
+  const blockedSim = new WorldSimulation(
+    blockedZone,
+    { x: 165, y: 200, facingAngle: 0 },
+    blockedTerrain
+  );
+  for (let i = 0; i < 40; i++) {
+    const state = blockedSim.step({
+      moveX: 1,
+      moveY: 0.6,
+      aimWorldX: 400,
+      aimWorldY: 260,
+      dt: 0.05,
+    });
+    assert.ok(
+      state.x < 200 || state.y > 235,
+      `cannot squeeze across blocked 0.5 m pair at (${state.x}, ${state.y})`
+    );
+  }
+  const afterBlocked = blockedSim.getState();
+  assert.ok(
+    afterBlocked.y > 240,
+    `diagonal input against blocked pair must slide smoothly around it (y=${afterBlocked.y})`
+  );
+});
+
+test('water bodies and blocking props block player & pathmap while bushes and canopies do not', async () => {
+  const { zone, catalogs } = await loadFixtures();
+
+  const customCollision = structuredClone(catalogs.collision);
+  customCollision.water = {
+    blocks: true,
+    bodies: [
+      { kind: 'circle', x: 300, y: 200, radius: 40 },
+      { kind: 'rect', x: 420, y: 160, width: 60, height: 80 },
+    ],
+  };
+
+  const bush: ZoneTreeDef = {
+    id: 'test_bush',
+    variant: 'forest_pine',
+    x: 200,
+    y: 200,
+    trunkRadius: 0,
+    trunkDiameter: 0,
+    canopyRadius: 36,
+    canopyDiameter: 72,
+    seed: 10,
+    rotation: 0,
+    winterBare: false,
+    kind: 'bush',
+    blocksMovement: false,
+  };
+
+  const customZone: ZoneDef = {
+    ...pairZone(zone, [bush]),
+    width: 800,
+    height: 400,
+    spawn: { x: 120, y: 200, facingAngle: 0 },
+    props: [
+      {
+        id: 'boulder_blocker',
+        sprite: 'boulder_a',
+        x: 200,
+        y: 300,
+        scale: 0.5,
+        rotation: 0,
+        layer: 'mid',
+      },
+    ],
+  };
+
+  const customCatalogs: TerrainCatalogs = {
+    ...catalogs,
+    collision: customCollision,
+  };
+  const terrain = new TerrainWorld(customZone, customCatalogs);
+
+  // Walking through bush at (200, 200) toward circle pond at (300, 200) should pass bush & stop at pond edge (300 - 40 - 22 = 238)
+  const sim = new WorldSimulation(
+    customZone,
+    { x: 120, y: 200, facingAngle: 0 },
+    terrain
+  );
+  for (let i = 0; i < 40; i++) {
+    sim.step({
+      moveX: 1,
+      moveY: 0,
+      aimWorldX: 400,
+      aimWorldY: 200,
+      dt: 0.05,
+    });
+  }
+  const stoppedAtPond = sim.getState();
+  assert.ok(
+    stoppedAtPond.x > 215 && stoppedAtPond.x <= 238.5,
+    `bush must not block and water circle must stop at <= 238, got ${stoppedAtPond.x}`
+  );
+
+  // Walking toward blocking boulder at (200, 300) should stop before boulder center
+  const boulderSim = new WorldSimulation(
+    customZone,
+    { x: 120, y: 300, facingAngle: 0 },
+    terrain
+  );
+  for (let i = 0; i < 40; i++) {
+    boulderSim.step({
+      moveX: 1,
+      moveY: 0,
+      aimWorldX: 400,
+      aimWorldY: 300,
+      dt: 0.05,
+    });
+  }
+  const stoppedAtBoulder = boulderSim.getState();
+  assert.ok(
+    stoppedAtBoulder.x < 175,
+    `blocking boulder must stop player before 175, got ${stoppedAtBoulder.x}`
+  );
+
+  // computePathMap marks water pond & rect & boulder as blocked (state=1)
+  const map = terrain.computePathMap(1, 4);
+  const pondCell = map.state[Math.floor(200 / 4) * map.cols + Math.floor(300 / 4)];
+  const rectCell = map.state[Math.floor(200 / 4) * map.cols + Math.floor(450 / 4)];
+  const bushCell = map.state[Math.floor(200 / 4) * map.cols + Math.floor(200 / 4)];
+  assert.equal(pondCell, 1, 'water circle must be blocked in path map');
+  assert.equal(rectCell, 1, 'water rect must be blocked in path map');
+  assert.equal(bushCell, 2, 'non-blocking bush cell must stay reachable');
+});
+
+test('generated trees respect clearance around authored passage fixtures and water', async () => {
+  const { zone, catalogs } = await loadFixtures();
+  const terrain = new TerrainWorld(zone, catalogs);
+  const minGapPx =
+    catalogs.collision.gaps.generationMinM *
+    catalogs.vegetation.scale.pixelsPerMeter;
+
+  const blockedFixtures = zone.trees.filter((tree) =>
+    tree.id.startsWith('passage_blocked_')
+  );
+  const nearby = terrain.queryTreesNear(7200, 6144, 160, 8);
+  const generatedNear = nearby.filter(isGenerated);
+  for (const gen of generatedNear) {
+    for (const authored of blockedFixtures) {
+      const gap =
+        Math.hypot(gen.x - authored.x, gen.y - authored.y) -
+        gen.trunkRadius -
+        authored.trunkRadius;
+      assert.ok(
+        gap >= minGapPx - 1e-6,
+        `generated tree ${gen.id} crowded authored fixture ${authored.id} (gap=${gap})`
+      );
+    }
+  }
+});
+
+test('all prop sprites map cleanly to F3 debug visibility categories', () => {
+  const validCategories = new Set<PropDebugCategory>([
+    'bushes',
+    'rocks',
+    'logs',
+    'grass',
+  ]);
+  const counts: Record<PropDebugCategory, number> = {
+    bushes: 0,
+    rocks: 0,
+    logs: 0,
+    grass: 0,
+  };
+
+  for (const spriteId of PROP_SPRITE_IDS) {
+    const category = getPropDebugCategory(spriteId);
+    assert.ok(
+      validCategories.has(category),
+      `unexpected category ${String(category)} for ${spriteId}`
+    );
+    counts[category]++;
+  }
+
+  assert.ok(counts.bushes > 0);
+  assert.ok(counts.rocks > 0);
+  assert.ok(counts.logs > 0);
+  assert.ok(counts.grass > 0);
+
+  const keys: Array<keyof DebugLayerVisibility> = [
+    'trees',
+    'bushes',
+    'rocks',
+    'grass',
+    'logs',
+  ];
+  for (const key of keys) {
+    assert.equal(DEFAULT_DEBUG_LAYER_VISIBILITY[key], true);
+  }
+});
+
+test('generated trees favor large canopies around/above 1 grid square (160 px) with rarer 4-square giants (280-320 px)', async () => {
+  const { zone, catalogs } = await loadFixtures();
+  const terrain = new TerrainWorld(zone, catalogs);
+
+  const diameters: number[] = [];
+  for (let cy = 8; cy < 15; cy++) {
+    for (let cx = 8; cx < 15; cx++) {
+      const chunk = terrain.getChunk(cx, cy);
+      if (!chunk) continue;
+      for (const tree of chunk.trees) {
+        if (isGenerated(tree) && tree.kind === 'tree') {
+          diameters.push(tree.canopyDiameter ?? tree.canopyRadius * 2);
+        }
+      }
+    }
+  }
+
+  assert.ok(diameters.length > 200, 'need large enough forest sample');
+  const squareAndUp = diameters.filter((d) => d >= 160).length / diameters.length;
+  const giants = diameters.filter((d) => d >= 280).length / diameters.length;
+
+  assert.ok(
+    squareAndUp >= 0.85,
+    `expected >= 85% of trees >= 160 px (1 grid square), got ${(squareAndUp * 100).toFixed(1)}%`
+  );
+  assert.ok(
+    giants >= 0.06 && giants <= 0.2,
+    `expected 6%-20% towering giant trees (280-320 px), got ${(giants * 100).toFixed(1)}%`
+  );
 });

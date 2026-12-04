@@ -35,6 +35,8 @@ export function WorldViewport({
   const controllerRef = useRef<WorldControllerHandle | null>(null);
   const lastPositionPushRef = useRef(0);
 
+  const lastSqueezingRef = useRef(false);
+
   const [runSave, setRunSave] = useState<GameRunSave>(initialRunSave);
   const [activeSlotIndex, setActiveSlotIndex] = useState<number | null>(initialSlotIndex);
   const [worldPosition, setWorldPosition] = useState<WorldStateUpdatedEvent>({
@@ -43,6 +45,9 @@ export function WorldViewport({
     y: initialRunSave.world.y,
     facingAngle: initialRunSave.world.facingAngle,
     moving: false,
+    squeezing: false,
+    speedMultiplier: 1,
+    sidewaysAngle: null,
   });
   const [worldStats, setWorldStats] = useState<WorldStatsUpdatedEvent | null>(null);
   const initialZone =
@@ -63,10 +68,13 @@ export function WorldViewport({
     controllerRef.current = controller;
 
     const unsubWorldState = bus.on('world:stateUpdated', (state) => {
-      // The scene needs 60 Hz state internally; React only needs a readable HUD.
+      // The scene needs 60 Hz state internally; React only needs a readable HUD,
+      // except squeezing state changes which surface immediately.
       const now =
         typeof performance !== 'undefined' ? performance.now() : Date.now();
-      if (now - lastPositionPushRef.current < 100) return;
+      const squeezeChanged = state.squeezing !== lastSqueezingRef.current;
+      if (!squeezeChanged && now - lastPositionPushRef.current < 100) return;
+      lastSqueezingRef.current = state.squeezing;
       lastPositionPushRef.current = now;
       setWorldPosition(state);
     });
@@ -127,6 +135,8 @@ export function WorldViewport({
   return (
     <div
       data-testid="world-viewport"
+      data-squeezing={worldPosition.squeezing ? 'true' : 'false'}
+      data-speed-multiplier={String(worldPosition.speedMultiplier)}
       className="relative h-screen w-screen overflow-hidden bg-[#070809]"
     >
       <div

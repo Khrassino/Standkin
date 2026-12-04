@@ -22,6 +22,9 @@ export interface WorldPlayerState {
   y: number;
   facingAngle: number;
   moving: boolean;
+  squeezing: boolean;
+  speedMultiplier: number;
+  sidewaysAngle: number | null;
 }
 
 function resolveCircleVsRect(
@@ -106,9 +109,10 @@ function resolveCircleVsSegment(
   radius: number,
   ax: number,
   ay: number,
+  ra: number,
   bx: number,
   by: number,
-  segmentRadius: number
+  rb: number
 ): { x: number; y: number } {
   const abx = bx - ax;
   const aby = by - ay;
@@ -121,7 +125,7 @@ function resolveCircleVsSegment(
     radius,
     ax + abx * t,
     ay + aby * t,
-    segmentRadius
+    ra + (rb - ra) * t
   );
 }
 
@@ -166,6 +170,9 @@ export class WorldSimulation {
       y: initial?.y ?? zone.spawn.y,
       facingAngle: initial?.facingAngle ?? zone.spawn.facingAngle,
       moving: false,
+      squeezing: false,
+      speedMultiplier: 1,
+      sidewaysAngle: null,
     };
   }
 
@@ -191,9 +198,12 @@ export class WorldSimulation {
     const passageRadius = this.collision
       ? this.collision.player.passageRadiusM * ppm
       : bodyRadius;
-    const speedMultiplier =
-      this.terrain?.getVegetationSpeedMultiplier(this.state.x, this.state.y) ??
-      1;
+    const prePassage = this.terrain?.getVegetationPassageState(
+      this.state.x,
+      this.state.y,
+      this.state.facingAngle
+    );
+    const speedMultiplier = prePassage?.speedMultiplier ?? 1;
 
     let nextX =
       this.state.x + mx * this.zone.playerMoveSpeed * speedMultiplier * dt;
@@ -312,9 +322,10 @@ export class WorldSimulation {
               treeRadius,
               a.x,
               a.y,
+              a.trunkRadius,
               b.x,
               b.y,
-              Math.max(a.trunkRadius, b.trunkRadius)
+              b.trunkRadius
             );
             nextX = resolved.x;
             nextY = resolved.y;
@@ -335,12 +346,27 @@ export class WorldSimulation {
       }
     }
 
+    const postPassage = this.terrain?.getVegetationPassageState(
+      nextX,
+      nextY,
+      nextAngle
+    );
+    const activePassage =
+      postPassage?.squeezing
+        ? postPassage
+        : prePassage?.squeezing
+          ? prePassage
+          : postPassage;
+
     this.state = {
       zoneId: this.zone.id,
       x: nextX,
       y: nextY,
       facingAngle: nextAngle,
       moving,
+      squeezing: activePassage?.squeezing ?? false,
+      speedMultiplier: activePassage?.speedMultiplier ?? 1,
+      sidewaysAngle: activePassage?.sidewaysAngle ?? null,
     };
 
     return this.getState();

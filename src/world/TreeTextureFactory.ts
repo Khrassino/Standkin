@@ -2,6 +2,8 @@ import * as Phaser from 'phaser';
 import type { TreeSeasonId, ZoneTreeDef } from '../game/dataValidator';
 import {
   SEASONAL_TREE_PALETTES,
+  renderBushCanopy,
+  renderBushGroundShadow,
   renderPineCanopy,
   renderTreeGroundShadow,
   renderWoodTrunk,
@@ -9,8 +11,9 @@ import {
 import { hash32 } from '../game/terrain/rng';
 
 const TREE_BAKE_SCALE = 1;
-const CANOPY_BUCKETS = [48, 80, 120, 160] as const;
-const TRUNK_BUCKETS = [12, 20, 30] as const;
+const CANOPY_BUCKETS = [64, 96, 128, 160] as const;
+const BUSH_BUCKETS = [24, 32, 40] as const;
+const TRUNK_BUCKETS = [12, 20, 30, 36] as const;
 
 const VARIANT_INDEX: Record<string, number> = {
   forest_pine: 0,
@@ -31,8 +34,12 @@ function isBareSeason(season: TreeSeasonId, winterBare: boolean): boolean {
   return (season === 'winter' || season === 'winter_snow') && winterBare;
 }
 
+function isBush(tree: ZoneTreeDef): boolean {
+  return tree.kind === 'bush';
+}
+
 /**
- * Shared tree texture cache keyed by variant + size bucket + season.
+ * Shared tree/bush texture cache keyed by kind + variant + size bucket + season.
  * A generated forest of hundreds of trees reuses a handful of prototypes
  * instead of allocating one high-resolution texture per tree id.
  */
@@ -41,8 +48,11 @@ export class TreeTextureFactory {
 
   constructor(private readonly scene: Phaser.Scene) {}
 
-  resolveCanopyBucket(radius: number): number {
-    return resolveBucket(radius, CANOPY_BUCKETS);
+  resolveCanopyBucket(tree: ZoneTreeDef): number {
+    return resolveBucket(
+      tree.canopyRadius,
+      isBush(tree) ? BUSH_BUCKETS : CANOPY_BUCKETS
+    );
   }
 
   resolveTrunkBucket(radius: number): number {
@@ -50,7 +60,10 @@ export class TreeTextureFactory {
   }
 
   getCanopyKey(tree: ZoneTreeDef, season: TreeSeasonId): string {
-    const bucket = this.resolveCanopyBucket(tree.canopyRadius);
+    const bucket = this.resolveCanopyBucket(tree);
+    if (isBush(tree)) {
+      return `strandkin-bush-canopy-${tree.variant}-${bucket}-${season}`;
+    }
     const bare = isBareSeason(season, tree.winterBare) ? 'bare' : 'full';
     return `strandkin-tree-canopy-${tree.variant}-${bucket}-${season}-${bare}`;
   }
@@ -59,8 +72,9 @@ export class TreeTextureFactory {
     const key = this.getCanopyKey(tree, season);
     if (this.scene.textures.exists(key)) return key;
 
-    const bucket = this.resolveCanopyBucket(tree.canopyRadius);
-    const logicalSize = Math.ceil(bucket * 2.45);
+    const bucket = this.resolveCanopyBucket(tree);
+    const bush = isBush(tree);
+    const logicalSize = Math.ceil(bucket * (bush ? 2.4 : 2.45));
     const tex = this.scene.textures.createCanvas(
       key,
       logicalSize * TREE_BAKE_SCALE,
@@ -74,11 +88,15 @@ export class TreeTextureFactory {
       ctx.translate(logicalSize / 2, logicalSize / 2);
       const seed =
         1041 + bucket * 37 + (VARIANT_INDEX[tree.variant] ?? 0) * 977;
-      renderPineCanopy(ctx, bucket, tree.variant, seed, {
-        season,
-        winterBare: tree.winterBare,
-        trunkRadius: this.resolveTrunkBucket(tree.trunkRadius),
-      });
+      if (bush) {
+        renderBushCanopy(ctx, bucket, tree.variant, seed, { season });
+      } else {
+        renderPineCanopy(ctx, bucket, tree.variant, seed, {
+          season,
+          winterBare: tree.winterBare,
+          trunkRadius: this.resolveTrunkBucket(tree.trunkRadius),
+        });
+      }
       ctx.restore();
       tex.refresh();
       this.createdKeys.set(key, season);
@@ -87,7 +105,10 @@ export class TreeTextureFactory {
   }
 
   getShadowKey(tree: ZoneTreeDef, season: TreeSeasonId): string {
-    const bucket = this.resolveCanopyBucket(tree.canopyRadius);
+    const bucket = this.resolveCanopyBucket(tree);
+    if (isBush(tree)) {
+      return `strandkin-bush-shadow-${bucket}`;
+    }
     const bare = isBareSeason(season, tree.winterBare) ? 'bare' : 'full';
     return `strandkin-tree-shadow-${bucket}-${bare}`;
   }
@@ -96,7 +117,8 @@ export class TreeTextureFactory {
     const key = this.getShadowKey(tree, season);
     if (this.scene.textures.exists(key)) return key;
 
-    const bucket = this.resolveCanopyBucket(tree.canopyRadius);
+    const bucket = this.resolveCanopyBucket(tree);
+    const bush = isBush(tree);
     const bare = isBareSeason(season, tree.winterBare);
     const logicalSize = Math.ceil(bucket * 2.6);
     const tex = this.scene.textures.createCanvas(
@@ -110,7 +132,11 @@ export class TreeTextureFactory {
       ctx.save();
       ctx.scale(TREE_BAKE_SCALE, TREE_BAKE_SCALE);
       ctx.translate(logicalSize / 2, logicalSize / 2);
-      renderTreeGroundShadow(ctx, bucket, bare);
+      if (bush) {
+        renderBushGroundShadow(ctx, bucket);
+      } else {
+        renderTreeGroundShadow(ctx, bucket, bare);
+      }
       ctx.restore();
       tex.refresh();
       // Shadows only depend on bucket + bare/full, so a single prototype is
@@ -154,7 +180,7 @@ export class TreeTextureFactory {
 
   /** Scale to convert a bucket-baked texture back to the tree's runtime size. */
   getCanopyScale(tree: ZoneTreeDef): number {
-    return tree.canopyRadius / this.resolveCanopyBucket(tree.canopyRadius);
+    return tree.canopyRadius / this.resolveCanopyBucket(tree);
   }
 
   getTrunkScale(tree: ZoneTreeDef): number {
@@ -166,7 +192,10 @@ export class TreeTextureFactory {
    * No shadow, no outline: a single filled circle per bucket/season/variant.
    */
   getLodKey(tree: ZoneTreeDef, season: TreeSeasonId): string {
-    const bucket = this.resolveCanopyBucket(tree.canopyRadius);
+    const bucket = this.resolveCanopyBucket(tree);
+    if (isBush(tree)) {
+      return `strandkin-bush-lod-${tree.variant}-${bucket}-${season}`;
+    }
     const bare = isBareSeason(season, tree.winterBare) ? 'bare' : 'full';
     return `strandkin-tree-lod-${tree.variant}-${bucket}-${season}-${bare}`;
   }
@@ -175,7 +204,7 @@ export class TreeTextureFactory {
     const key = this.getLodKey(tree, season);
     if (this.scene.textures.exists(key)) return key;
 
-    const bucket = this.resolveCanopyBucket(tree.canopyRadius);
+    const bucket = this.resolveCanopyBucket(tree);
     const logicalSize = Math.ceil(bucket * 2.1);
     const tex = this.scene.textures.createCanvas(
       key,

@@ -30,7 +30,9 @@
   },
   "water": {
     "blocks": true,
-    "bodies": []
+    "bodies": [
+      { "kind": "circle", "x": 6144, "y": 6610, "radius": 68 }
+    ]
   },
   "pathfinding": {
     "gridM": 0.1,

@@ -78,6 +78,42 @@ export const PROP_SPRITE_CROPS: Record<PropSpriteId, PropSpriteCrop> = {
   clover_green: { sx: 716, sy: 894, sw: 144, sh: 116, defaultLayer: 'ground' },
 };
 
+export type PropDebugCategory = 'bushes' | 'rocks' | 'logs' | 'grass';
+
+const PROP_DEBUG_CATEGORY: Record<PropSpriteId, PropDebugCategory> = {
+  log_moss_a: 'logs',
+  log_moss_b: 'logs',
+  log_hollow: 'logs',
+  log_small: 'logs',
+  stump_a: 'logs',
+  stump_b: 'logs',
+  leaves_green: 'grass',
+  leaves_autumn: 'grass',
+  leaves_dry: 'grass',
+  boulder_a: 'rocks',
+  boulder_b: 'rocks',
+  boulder_cluster: 'rocks',
+  rocks_scatter: 'rocks',
+  mushrooms_a: 'grass',
+  mushrooms_b: 'grass',
+  herb_clump: 'grass',
+  bush_forest: 'bushes',
+  bush_teal: 'bushes',
+  bush_olive: 'bushes',
+  bush_autumn: 'bushes',
+  bush_winter: 'bushes',
+  bush_dry_gold: 'bushes',
+  dead_bush_a: 'bushes',
+  fern_a: 'grass',
+  grass_green: 'grass',
+  grass_dry: 'grass',
+  clover_green: 'grass',
+};
+
+export function getPropDebugCategory(spriteId: PropSpriteId): PropDebugCategory {
+  return PROP_DEBUG_CATEGORY[spriteId];
+}
+
 export function isValidPropSpriteId(value: string): value is PropSpriteId {
   return (PROP_SPRITE_IDS as readonly string[]).includes(value);
 }

@@ -6,7 +6,14 @@ import type {
   ZonePropDef,
   ZoneTreeDef,
 } from '../game/dataValidator';
-import { resolveSeasonalPropSpriteId } from '../game/propSprites';
+import {
+  DEFAULT_DEBUG_LAYER_VISIBILITY,
+  type DebugLayerVisibility,
+} from '../game/events';
+import {
+  getPropDebugCategory,
+  resolveSeasonalPropSpriteId,
+} from '../game/propSprites';
 import { hash32, mulberry32 } from '../game/terrain/rng';
 import {
   TERRAIN_MATERIAL,
@@ -22,6 +29,7 @@ const DEPTH_GROUND = 0;
 const DEPTH_TREE_SHADOW = 4;
 const DEPTH_TRUNK = 5;
 const DEPTH_PROP_MID = 6;
+const DEPTH_BUSH = 8;
 const DEPTH_CANOPY = 30;
 
 const GROUND_BLEED = 1;
@@ -32,15 +40,16 @@ const WHITE: Rgb = { r: 255, g: 255, b: 255 };
 interface TreeVisual {
   def: ZoneTreeDef;
   shadow: Phaser.GameObjects.Image;
-  trunk: Phaser.GameObjects.Image;
+  trunk: Phaser.GameObjects.Image | null;
   canopy: Phaser.GameObjects.Image;
   alpha: number;
-  lod: boolean;
+  inView: boolean;
 }
 
 interface PropVisual {
   def: ZonePropDef;
   sprite: Phaser.GameObjects.Image;
+  inView: boolean;
 }
 
 interface ChunkVisual {
@@ -48,6 +57,7 @@ interface ChunkVisual {
   cy: number;
   ground: Phaser.GameObjects.Image;
   groundKey: string;
+  groundInView: boolean;
   trees: TreeVisual[];
   props: PropVisual[];
 }
@@ -59,7 +69,9 @@ export interface TerrainRendererStats {
   treeSprites: number;
   propSprites: number;
   visibleTrees: number;
+  visibleBushes: number;
   visibleProps: number;
+  visibleObjects: number;
   bakeQueue: number;
   lastBakeMs: number;
   drawCalls: number;
@@ -133,7 +145,12 @@ export class TerrainChunkRenderer {
   private pathMapVisible = false;
   private pathMapImage: Phaser.GameObjects.Image | null = null;
   private pathMapKey: string | null = null;
+  private pathMapDensity: number | null = null;
   private lastReachablePercent = 0;
+  private lastCamera: Phaser.Cameras.Scene2D.Camera | null = null;
+  private debugVisibility: DebugLayerVisibility = {
+    ...DEFAULT_DEBUG_LAYER_VISIBILITY,
+  };
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -165,12 +182,48 @@ export class TerrainChunkRenderer {
     this.treeFactory.retainSeason(season);
   }
 
+  getDebugVisibility(): DebugLayerVisibility {
+    return { ...this.debugVisibility };
+  }
+
+  setDebugVisibility(
+    patch: Partial<DebugLayerVisibility>
+  ): DebugLayerVisibility {
+    const next: DebugLayerVisibility = {
+      ...this.debugVisibility,
+      ...patch,
+    };
+    const groundChanged =
+      next.rocks !== this.debugVisibility.rocks ||
+      next.grass !== this.debugVisibility.grass;
+
+    this.debugVisibility = next;
+
+    if (groundChanged) {
+      for (const [key, visual] of this.loaded) {
+        if (visual.groundInView) {
+          this.rebakeChunkGround(visual);
+          this.pendingRebake.delete(key);
+        } else {
+          this.pendingRebake.set(key, visual);
+        }
+      }
+    }
+
+    if (this.lastCamera) {
+      this.updateCameraVisibility(this.lastCamera);
+    }
+
+    return this.getDebugVisibility();
+  }
+
   update(
     camera: Phaser.Cameras.Scene2D.Camera,
     playerX: number,
     playerY: number,
     deltaSeconds: number
   ): void {
+    this.lastCamera = camera;
     const zoom = camera.zoom > 0 ? camera.zoom : 1;
     const viewWidth = camera.width / zoom;
     const viewHeight = camera.height / zoom;
@@ -179,7 +232,7 @@ export class TerrainChunkRenderer {
     const viewX = camera.scrollX;
     const viewY = camera.scrollY;
 
-    const pad = this.chunkSize;
+    const pad = 240;
     const minCx = Math.max(
       0,
       Math.floor((viewX - pad) / this.chunkSize)
@@ -228,7 +281,7 @@ export class TerrainChunkRenderer {
       processed++;
     }
 
-    this.updateTreeLod(camera);
+    this.updateCameraVisibility(camera);
     this.updateCanopyFade(playerX, playerY, deltaSeconds);
   }
 
@@ -269,7 +322,7 @@ export class TerrainChunkRenderer {
         .setRotation(def.rotation)
         .setDepth(DEPTH_PROP_MID);
 
-      props.push({ def, sprite });
+      props.push({ def, sprite, inView: true });
     }
 
     this.loaded.set(this.chunkKey(cx, cy), {
@@ -277,6 +330,7 @@ export class TerrainChunkRenderer {
       cy,
       ground,
       groundKey,
+      groundInView: true,
       trees,
       props,
     });
@@ -288,37 +342,47 @@ export class TerrainChunkRenderer {
 
     for (const def of chunk.trees) {
       if (!this.terrain.isTreeActive(def, this.densityMultiplier)) continue;
+      const isBush = def.kind === 'bush' || def.trunkRadius <= 0;
       const canopyKey = this.treeFactory.ensureCanopy(def, this.season);
       const shadowKey = this.treeFactory.ensureShadow(def, this.season);
-      const trunkKey = this.treeFactory.ensureTrunk(def);
+      const trunkKey = isBush ? null : this.treeFactory.ensureTrunk(def);
       if (
         !this.scene.textures.exists(canopyKey) ||
         !this.scene.textures.exists(shadowKey) ||
-        !this.scene.textures.exists(trunkKey)
+        (trunkKey && !this.scene.textures.exists(trunkKey))
       ) {
         continue;
       }
 
-      const scale = this.treeFactory.getCanopyScale(def) / 2;
-      const shadowOffset = 6 * (def.canopyRadius / 94);
+      const scale = this.treeFactory.getCanopyScale(def);
+      const shadowOffset = (isBush ? 3.5 : 6) * (def.canopyRadius / 94);
 
       const shadow = this.scene.add
         .image(def.x - shadowOffset, def.y + shadowOffset * 1.3, shadowKey)
         .setScale(scale)
         .setDepth(DEPTH_TREE_SHADOW);
 
-      const trunk = this.scene.add
-        .image(def.x, def.y, trunkKey)
-        .setScale(this.treeFactory.getTrunkScale(def) / 2)
-        .setDepth(DEPTH_TRUNK);
+      const trunk = trunkKey
+        ? this.scene.add
+            .image(def.x, def.y, trunkKey)
+            .setScale(this.treeFactory.getTrunkScale(def))
+            .setDepth(DEPTH_TRUNK)
+        : null;
 
       const canopy = this.scene.add
         .image(def.x, def.y, canopyKey)
         .setScale(scale)
         .setRotation(def.rotation)
-        .setDepth(DEPTH_CANOPY);
+        .setDepth(isBush ? DEPTH_BUSH : DEPTH_CANOPY);
 
-      trees.push({ def, shadow, trunk, canopy, alpha: 1, lod: false });
+      trees.push({
+        def,
+        shadow,
+        trunk,
+        canopy,
+        alpha: 1,
+        inView: true,
+      });
     }
 
     return trees;
@@ -326,7 +390,7 @@ export class TerrainChunkRenderer {
 
   private destroyTreeVisual(tree: TreeVisual): void {
     tree.shadow.destroy();
-    tree.trunk.destroy();
+    tree.trunk?.destroy();
     tree.canopy.destroy();
   }
 
@@ -344,6 +408,10 @@ export class TerrainChunkRenderer {
       );
     }
 
+    if (this.lastCamera) {
+      this.updateCameraVisibility(this.lastCamera);
+    }
+
     if (this.pathMapVisible) this.rebuildPathMap();
     return next;
   }
@@ -358,7 +426,11 @@ export class TerrainChunkRenderer {
       this.pathMapImage?.setVisible(false);
       return;
     }
-    if (!this.pathMapImage) {
+    if (
+      !this.pathMapImage ||
+      this.pathMapDensity === null ||
+      Math.abs(this.pathMapDensity - this.densityMultiplier) > 1e-6
+    ) {
       this.rebuildPathMap();
     }
     this.pathMapImage?.setVisible(true);
@@ -373,10 +445,10 @@ export class TerrainChunkRenderer {
   }
 
   private rebuildPathMap(): void {
-    // The debug overlay uses a coarser metric grid (0.5 m) than the automated
-    // reachability test (0.1 m) to keep the texture small.
-    const gridPx = 20;
+    // 16 px = 0.4 m per pixel; divides 12288 cleanly (768x768) with zero scaling drift.
+    const gridPx = 16;
     const result = this.terrain.computePathMap(this.densityMultiplier, gridPx);
+    this.pathMapDensity = this.densityMultiplier;
     this.lastReachablePercent = result.percentageOfWalkable;
     const key = `strandkin-path-${this.zone.id}-${this.keyCounter++}`;
     const texture = this.scene.textures.createCanvas(
@@ -434,40 +506,87 @@ export class TerrainChunkRenderer {
     );
   }
 
-  private updateTreeLod(camera: Phaser.Cameras.Scene2D.Camera): void {
+  private updateCameraVisibility(camera: Phaser.Cameras.Scene2D.Camera): void {
     const zoom = camera.zoom > 0 ? camera.zoom : 1;
-    const centerX = camera.scrollX + camera.width / (2 * zoom);
-    const centerY = camera.scrollY + camera.height / (2 * zoom);
-    const fullDetailRadius =
-      this.terrain.getCatalogs()?.vegetation.lod.fullDetailRadiusPx ?? 120;
+    const viewLeft = camera.scrollX;
+    const viewTop = camera.scrollY;
+    const viewRight = viewLeft + camera.width / zoom;
+    const viewBottom = viewTop + camera.height / zoom;
 
     for (const visual of this.loaded.values()) {
-      for (const tree of visual.trees) {
-        const distance = Math.hypot(
-          centerX - tree.def.x,
-          centerY - tree.def.y
-        );
-        const wantLod = distance > fullDetailRadius;
-        if (wantLod === tree.lod) continue;
-        tree.lod = wantLod;
+      const originX = visual.cx * this.chunkSize;
+      const originY = visual.cy * this.chunkSize;
+      const chunkRight = originX + this.chunkSize;
+      const chunkBottom = originY + this.chunkSize;
 
-        if (wantLod) {
-          const lodKey = this.treeFactory.ensureLod(tree.def, this.season);
-          if (this.scene.textures.exists(lodKey)) {
-            tree.canopy.setTexture(lodKey);
-          }
+      const groundInView =
+        chunkRight + GROUND_BLEED >= viewLeft &&
+        originX - GROUND_BLEED <= viewRight &&
+        chunkBottom + GROUND_BLEED >= viewTop &&
+        originY - GROUND_BLEED <= viewBottom;
+      visual.groundInView = groundInView;
+      visual.ground.setVisible(groundInView);
+
+      const contentInView =
+        chunkRight + 240 >= viewLeft &&
+        originX - 240 <= viewRight &&
+        chunkBottom + 240 >= viewTop &&
+        originY - 240 <= viewBottom;
+
+      if (!contentInView) {
+        for (const tree of visual.trees) {
+          tree.inView = false;
+          tree.canopy.setVisible(false);
+          tree.trunk?.setVisible(false);
           tree.shadow.setVisible(false);
-          tree.canopy.setAlpha(1);
-        } else {
-          const canopyKey = this.treeFactory.ensureCanopy(
-            tree.def,
-            this.season
-          );
-          if (this.scene.textures.exists(canopyKey)) {
-            tree.canopy.setTexture(canopyKey);
-          }
-          tree.shadow.setVisible(true);
         }
+        for (const prop of visual.props) {
+          prop.inView = false;
+          prop.sprite.setVisible(false);
+        }
+        continue;
+      }
+
+      for (const tree of visual.trees) {
+        const categoryVisible =
+          tree.def.kind === 'bush'
+            ? this.debugVisibility.bushes
+            : this.debugVisibility.trees;
+        if (!categoryVisible) {
+          tree.inView = false;
+          tree.canopy.setVisible(false);
+          tree.trunk?.setVisible(false);
+          tree.shadow.setVisible(false);
+          continue;
+        }
+        const margin = tree.def.canopyRadius * 1.25 + 24;
+        const inView =
+          tree.def.x + margin >= viewLeft &&
+          tree.def.x - margin <= viewRight &&
+          tree.def.y + margin >= viewTop &&
+          tree.def.y - margin <= viewBottom;
+        tree.inView = inView;
+        tree.canopy.setVisible(inView);
+        tree.trunk?.setVisible(inView);
+        tree.shadow.setVisible(inView);
+      }
+
+      for (const prop of visual.props) {
+        const categoryVisible =
+          this.debugVisibility[getPropDebugCategory(prop.def.sprite)];
+        if (!categoryVisible) {
+          prop.inView = false;
+          prop.sprite.setVisible(false);
+          continue;
+        }
+        const margin = 64;
+        const inView =
+          prop.def.x + margin >= viewLeft &&
+          prop.def.x - margin <= viewRight &&
+          prop.def.y + margin >= viewTop &&
+          prop.def.y - margin <= viewBottom;
+        prop.inView = inView;
+        prop.sprite.setVisible(inView);
       }
     }
   }
@@ -490,17 +609,13 @@ export class TerrainChunkRenderer {
 
   private updateChunkSeason(visual: ChunkVisual): void {
     for (const tree of visual.trees) {
-      const canopyKey = tree.lod
-        ? this.treeFactory.ensureLod(tree.def, this.season)
-        : this.treeFactory.ensureCanopy(tree.def, this.season);
+      const canopyKey = this.treeFactory.ensureCanopy(tree.def, this.season);
       if (tree.canopy.texture.key !== canopyKey) {
         tree.canopy.setTexture(canopyKey);
       }
-      if (!tree.lod) {
-        const shadowKey = this.treeFactory.ensureShadow(tree.def, this.season);
-        if (tree.shadow.texture.key !== shadowKey) {
-          tree.shadow.setTexture(shadowKey);
-        }
+      const shadowKey = this.treeFactory.ensureShadow(tree.def, this.season);
+      if (tree.shadow.texture.key !== shadowKey) {
+        tree.shadow.setTexture(shadowKey);
       }
     }
 
@@ -605,10 +720,10 @@ export class TerrainChunkRenderer {
     this.paintGroundDetail(ctx, chunk, profile);
     this.paintGrain(ctx, chunk);
 
-    // Metric grid, baked once per chunk (no per-frame geometry cost).
+    // 4 m metric grid (160 px), baked once per chunk (no per-frame geometry cost).
     ctx.strokeStyle = rgbaFromHex(this.zone.palette.grid, 0.5);
     ctx.lineWidth = 1;
-    const gridStep = 100;
+    const gridStep = 160;
     const firstGridX = Math.ceil(chunk.originX / gridStep) * gridStep;
     const firstGridY = Math.ceil(chunk.originY / gridStep) * gridStep;
     for (let gx = firstGridX; gx <= chunk.originX + this.chunkSize; gx += gridStep) {
@@ -625,6 +740,9 @@ export class TerrainChunkRenderer {
       ctx.lineTo(textureSize, ly);
       ctx.stroke();
     }
+
+    // Water bodies (ponds/rivers) baked into ground texture.
+    this.drawWaterBodies(ctx, chunk, localOffset, textureSize);
 
     // Authored obstacles are static, so bake them into the ground texture.
     for (const obstacle of chunk.obstacles) {
@@ -879,6 +997,81 @@ export class TerrainChunkRenderer {
     }
   }
 
+  private drawWaterBodies(
+    ctx: CanvasRenderingContext2D,
+    chunk: TerrainChunk,
+    localOffset: number,
+    textureSize: number
+  ): void {
+    const bodies = this.terrain.getWaterBodies();
+    if (bodies.length === 0) return;
+
+    const frozen = this.season === 'winter' || this.season === 'winter_snow';
+    const bankColor = frozen ? '#4C5A62' : '#2C3326';
+    const shallowColor = frozen ? '#6C8FA3' : '#234A59';
+    const deepColor = frozen ? '#8CB2C6' : '#183745';
+    const highlightColor = frozen
+      ? 'rgba(226, 240, 248, 0.34)'
+      : 'rgba(138, 198, 214, 0.22)';
+
+    for (const body of bodies) {
+      if (body.kind === 'circle') {
+        const lx = localOffset + body.x - chunk.originX;
+        const ly = localOffset + body.y - chunk.originY;
+        const r = body.radius;
+        if (
+          lx + r + 16 < 0 ||
+          ly + r + 16 < 0 ||
+          lx - r - 16 > textureSize ||
+          ly - r - 16 > textureSize
+        ) {
+          continue;
+        }
+        ctx.save();
+        ctx.fillStyle = bankColor;
+        ctx.beginPath();
+        ctx.arc(lx, ly, r + 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        const grad = ctx.createRadialGradient(lx - r * 0.2, ly - r * 0.2, r * 0.15, lx, ly, r);
+        grad.addColorStop(0, deepColor);
+        grad.addColorStop(0.75, shallowColor);
+        grad.addColorStop(1, bankColor);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(lx, ly, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = highlightColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(lx - r * 0.12, ly - r * 0.12, r * 0.62, 0.4, Math.PI * 1.15);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        const lx = localOffset + body.x - chunk.originX;
+        const ly = localOffset + body.y - chunk.originY;
+        if (
+          lx + body.width + 16 < 0 ||
+          ly + body.height + 16 < 0 ||
+          lx - 16 > textureSize ||
+          ly - 16 > textureSize
+        ) {
+          continue;
+        }
+        ctx.save();
+        ctx.fillStyle = bankColor;
+        ctx.fillRect(lx - 4, ly - 4, body.width + 8, body.height + 8);
+        ctx.fillStyle = deepColor;
+        ctx.fillRect(lx, ly, body.width, body.height);
+        ctx.strokeStyle = highlightColor;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(lx + 4, ly + 4, Math.max(2, body.width - 8), Math.max(2, body.height - 8));
+        ctx.restore();
+      }
+    }
+  }
+
   private drawObstacle(
     ctx: CanvasRenderingContext2D,
     obstacle: ZoneObstacleDef,
@@ -919,6 +1112,9 @@ export class TerrainChunkRenderer {
 
         for (const prop of neighbour.props) {
           if (prop.layer !== 'ground') continue;
+          if (!this.debugVisibility[getPropDebugCategory(prop.sprite)]) {
+            continue;
+          }
           if (
             prop.x + margin < chunk.originX ||
             prop.x - margin > chunk.originX + this.chunkSize ||
@@ -978,7 +1174,7 @@ export class TerrainChunkRenderer {
 
     for (const visual of this.loaded.values()) {
       for (const tree of visual.trees) {
-        if (tree.lod) {
+        if (tree.def.kind === 'bush') {
           tree.canopy.setAlpha(1);
           continue;
         }
@@ -995,24 +1191,28 @@ export class TerrainChunkRenderer {
   }
 
   getStats(): TerrainRendererStats {
+    let visibleGround = 0;
     let treeSprites = 0;
     let propSprites = 0;
     let visibleTrees = 0;
+    let visibleBushes = 0;
     let visibleProps = 0;
-    let lodTrees = 0;
+    const lodTrees = 0;
 
     for (const visual of this.loaded.values()) {
-      visibleTrees += visual.trees.length;
-      visibleProps += visual.props.length;
+      if (visual.groundInView) visibleGround++;
       for (const tree of visual.trees) {
-        if (tree.lod) {
-          lodTrees++;
-          treeSprites += 2; // trunk + flat canopy (shadow hidden)
-        } else {
-          treeSprites += 3;
-        }
+        if (!tree.inView) continue;
+        if (tree.def.kind === 'bush') visibleBushes++;
+        else visibleTrees++;
+        const trunkCount = tree.trunk ? 1 : 0;
+        treeSprites += trunkCount + 2;
       }
-      propSprites += visual.props.length;
+      for (const prop of visual.props) {
+        if (!prop.inView) continue;
+        visibleProps++;
+        propSprites++;
+      }
     }
 
     return {
@@ -1022,11 +1222,13 @@ export class TerrainChunkRenderer {
       treeSprites,
       propSprites,
       visibleTrees,
+      visibleBushes,
       visibleProps,
+      visibleObjects: visibleTrees + visibleBushes + visibleProps,
       bakeQueue: this.pendingRebake.size,
       lastBakeMs: this.lastBakeMs,
       drawCalls:
-        this.loaded.size +
+        visibleGround +
         treeSprites +
         propSprites +
         (this.pathMapVisible && this.pathMapImage ? 1 : 0),

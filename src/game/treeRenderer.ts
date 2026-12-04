@@ -1436,3 +1436,162 @@ export function renderPineCanopy(
 
   ctx.restore();
 }
+
+/**
+ * Renders a soft contact ground shadow for a procedural shrub (1-2 m diameter).
+ * Expects ctx centered at (0, 0).
+ */
+export function renderBushGroundShadow(
+  ctx: CanvasRenderingContext2D,
+  bushRadius: number
+): void {
+  const outer = bushRadius * 1.12;
+  const grad = ctx.createRadialGradient(0, 0, bushRadius * 0.1, 0, 0, outer);
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0.42)');
+  grad.addColorStop(0.62, 'rgba(0, 0, 0, 0.2)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.save();
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, outer, outer * 0.94, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Renders a procedural top-down multi-lobed bush silhouette (no sprites/images)
+ * supporting all 5 seasons with distinct shrub foliage, autumn tones, winter twigs,
+ * and snow drifts. Expects ctx centered at (0, 0).
+ */
+export function renderBushCanopy(
+  ctx: CanvasRenderingContext2D,
+  bushRadius: number,
+  variant: TreeVariantId,
+  seed: number,
+  options: RenderTreeCanopyOptions = {}
+): void {
+  const season: TreeSeasonId = options.season ?? 'summer';
+  const palette = SEASONAL_TREE_PALETTES[season][variant];
+  const isWinter = season === 'winter' || season === 'winter_snow';
+  const isSnowy = season === 'winter_snow';
+  const rng = mulberry32(seed * 73 + 19);
+
+  ctx.save();
+
+  const lobeCount = bushRadius >= 30 ? 8 : 6;
+  const step = (Math.PI * 2) / lobeCount;
+  const baseRot = rng() * Math.PI * 2;
+  const lobeData: Array<{
+    angle: number;
+    cx: number;
+    cy: number;
+    r: number;
+  }> = [];
+
+  for (let i = 0; i < lobeCount; i++) {
+    const angle = baseRot + i * step + (rng() - 0.5) * step * 0.34;
+    const dist = bushRadius * (0.42 + rng() * 0.16);
+    const r = bushRadius * (0.44 + rng() * 0.12) * (isWinter ? 0.88 : 1);
+    lobeData.push({
+      angle,
+      cx: Math.cos(angle) * dist,
+      cy: Math.sin(angle) * dist,
+      r,
+    });
+  }
+
+  // Winter exposed shrub twigs underneath upper leaf clusters
+  if (isWinter || season === 'autumn') {
+    const twigCount = isWinter ? 6 : 3;
+    ctx.strokeStyle = '#3B2D22';
+    ctx.lineWidth = Math.max(1.1, bushRadius * 0.055);
+    ctx.lineCap = 'round';
+    for (let t = 0; t < twigCount; t++) {
+      const a = baseRot + (t / twigCount) * Math.PI * 2 + (rng() - 0.5) * 0.4;
+      const len = bushRadius * (0.82 + rng() * 0.18);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+      ctx.stroke();
+    }
+  }
+
+  // Outer inked leafy lobes
+  for (const lobe of lobeData) {
+    ctx.beginPath();
+    ctx.arc(lobe.cx, lobe.cy, lobe.r, 0, Math.PI * 2);
+    ctx.fillStyle = palette.shadow;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.1, bushRadius * 0.048);
+    ctx.strokeStyle = palette.ink;
+    ctx.stroke();
+  }
+
+  // Inner mid-tone shrub body
+  const coreR = bushRadius * (isWinter ? 0.66 : 0.72);
+  const coreGrad = ctx.createRadialGradient(
+    -coreR * 0.18,
+    -coreR * 0.18,
+    coreR * 0.1,
+    0,
+    0,
+    coreR * 1.1
+  );
+  coreGrad.addColorStop(0, palette.light);
+  coreGrad.addColorStop(0.65, palette.mid);
+  coreGrad.addColorStop(1, palette.shadow);
+
+  ctx.beginPath();
+  ctx.arc(0, 0, coreR, 0, Math.PI * 2);
+  ctx.fillStyle = coreGrad;
+  ctx.fill();
+
+  // Upper foliage highlight tufts
+  const tuftCount = Math.max(4, Math.round(lobeCount * 0.85));
+  for (let i = 0; i < tuftCount; i++) {
+    const lobe = lobeData[i % lobeData.length];
+    const tx = lobe.cx * 0.62 - bushRadius * 0.04;
+    const ty = lobe.cy * 0.62 - bushRadius * 0.06;
+    const tr = lobe.r * 0.56;
+    ctx.beginPath();
+    ctx.arc(tx, ty, tr, 0, Math.PI * 2);
+    ctx.fillStyle = hexToRgba(
+      season === 'spring' || i % 2 === 0 ? palette.tipHighlight : palette.light,
+      season === 'spring' ? 0.68 : 0.54
+    );
+    ctx.fill();
+  }
+
+  // Subtle central crown cluster
+  ctx.beginPath();
+  ctx.arc(-bushRadius * 0.05, -bushRadius * 0.05, bushRadius * 0.34, 0, Math.PI * 2);
+  ctx.fillStyle = hexToRgba(palette.tipHighlight, isWinter ? 0.42 : 0.62);
+  ctx.fill();
+  ctx.lineWidth = Math.max(0.85, bushRadius * 0.036);
+  ctx.strokeStyle = hexToRgba(palette.ink, 0.65);
+  ctx.stroke();
+
+  // Snow patches clinging to upper shrub lobes
+  if (isSnowy) {
+    for (let i = 0; i < lobeData.length; i++) {
+      if (rng() > 0.62) continue;
+      const lobe = lobeData[i];
+      const sx = lobe.cx * 0.7 - bushRadius * 0.04;
+      const sy = lobe.cy * 0.7 - bushRadius * 0.08;
+      const sr = lobe.r * (0.42 + rng() * 0.16);
+      const snowGrad = ctx.createRadialGradient(sx - sr * 0.2, sy - sr * 0.2, 0, sx, sy, sr);
+      snowGrad.addColorStop(0, '#EAF2F8');
+      snowGrad.addColorStop(0.65, '#C8D8E6');
+      snowGrad.addColorStop(1, '#8CA2B6');
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, sr, sr * 0.78, lobe.angle, 0, Math.PI * 2);
+      ctx.fillStyle = snowGrad;
+      ctx.fill();
+      ctx.lineWidth = Math.max(0.65, bushRadius * 0.025);
+      ctx.strokeStyle = 'rgba(11, 16, 22, 0.55)';
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+}

@@ -151,7 +151,36 @@ function scatterTrees(zone: ZoneDef, chunk: TerrainChunk, seed: number): void {
   chunk.trees = placed;
 }
 
-function scatterProps(zone: ZoneDef, chunk: TerrainChunk, seed: number): void {
+function isNearWater(
+  waterBodies: ReadonlyArray<{ kind: 'rect' | 'circle'; x: number; y: number; width?: number; height?: number; radius?: number }> | undefined,
+  x: number,
+  y: number,
+  margin: number
+): boolean {
+  if (!waterBodies || waterBodies.length === 0) return false;
+  for (const body of waterBodies) {
+    if (body.kind === 'circle') {
+      if (Math.hypot(x - body.x, y - body.y) < (body.radius ?? 0) + margin) {
+        return true;
+      }
+    } else if (
+      x >= body.x - margin &&
+      x <= body.x + (body.width ?? 0) + margin &&
+      y >= body.y - margin &&
+      y <= body.y + (body.height ?? 0) + margin
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function scatterProps(
+  zone: ZoneDef,
+  chunk: TerrainChunk,
+  seed: number,
+  waterBodies?: GenerateChunkOptions['waterBodies']
+): void {
   const generator = zone.generator;
   if (!generator || generator.propsPerChunk <= 0) return;
 
@@ -174,6 +203,10 @@ function scatterProps(zone: ZoneDef, chunk: TerrainChunk, seed: number): void {
     }
 
     if (Math.hypot(x - spawn.x, y - spawn.y) < generator.authoredRadius) {
+      continue;
+    }
+
+    if (isNearWater(waterBodies, x, y, 22)) {
       continue;
     }
 
@@ -211,6 +244,14 @@ function scatterProps(zone: ZoneDef, chunk: TerrainChunk, seed: number): void {
 
 export interface GenerateChunkOptions {
   skipTrees?: boolean;
+  waterBodies?: ReadonlyArray<{
+    kind: 'rect' | 'circle';
+    x: number;
+    y: number;
+    width?: number;
+    height?: number;
+    radius?: number;
+  }>;
 }
 
 /**
@@ -239,6 +280,6 @@ export function generateChunk(
   if (!options?.skipTrees) {
     scatterTrees(zone, chunk, generator.seed);
   }
-  scatterProps(zone, chunk, generator.seed);
+  scatterProps(zone, chunk, generator.seed, options?.waterBodies);
   return chunk;
 }

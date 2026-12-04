@@ -29,21 +29,6 @@ const LEAF_SEASONS: Partial<Record<TreeSeasonId, PropSpriteId>> = {
   winter_snow: 'leaves_dry',
 };
 
-const BUSH_SEASONS: Partial<Record<TreeSeasonId, PropSpriteId>> = {
-  spring: 'bush_olive',
-  autumn: 'bush_autumn',
-  winter: 'bush_winter',
-  winter_snow: 'dead_bush_a',
-};
-
-const DEAD_BUSH_SEASONS: Partial<Record<TreeSeasonId, PropSpriteId>> = {
-  spring: 'bush_olive',
-  summer: 'bush_teal',
-  autumn: 'bush_dry_gold',
-  winter: 'bush_winter',
-  winter_snow: 'dead_bush_a',
-};
-
 export const GENERATED_PROP_TEMPLATES: readonly GeneratedPropTemplate[] = [
   // Ground decals — baked into chunk textures, zero per-frame sprite cost.
   { sprite: 'grass_green', layer: 'ground', weight: 18, scaleMin: 0.22, scaleMax: 0.5, seasonSprites: GRASS_SEASONS },
@@ -56,11 +41,7 @@ export const GENERATED_PROP_TEMPLATES: readonly GeneratedPropTemplate[] = [
   { sprite: 'mushrooms_a', layer: 'ground', weight: 3, scaleMin: 0.22, scaleMax: 0.4 },
   { sprite: 'mushrooms_b', layer: 'ground', weight: 2, scaleMin: 0.22, scaleMax: 0.4 },
 
-  // Mid-layer props — pooled images, culled with their chunk.
-  { sprite: 'bush_forest', layer: 'mid', weight: 6, scaleMin: 0.32, scaleMax: 0.58, seasonSprites: BUSH_SEASONS },
-  { sprite: 'bush_teal', layer: 'mid', weight: 5, scaleMin: 0.32, scaleMax: 0.56, seasonSprites: DEAD_BUSH_SEASONS },
-  { sprite: 'bush_olive', layer: 'mid', weight: 5, scaleMin: 0.3, scaleMax: 0.52, seasonSprites: BUSH_SEASONS },
-  { sprite: 'dead_bush_a', layer: 'mid', weight: 2, scaleMin: 0.3, scaleMax: 0.5, seasonSprites: DEAD_BUSH_SEASONS },
+  // Mid-layer props (non-bush; bushes are code-generated in vegetationGenerator).
   { sprite: 'log_moss_a', layer: 'mid', weight: 2, scaleMin: 0.34, scaleMax: 0.5 },
   { sprite: 'log_moss_b', layer: 'mid', weight: 2, scaleMin: 0.34, scaleMax: 0.5 },
   { sprite: 'log_hollow', layer: 'mid', weight: 1, scaleMin: 0.32, scaleMax: 0.48 },

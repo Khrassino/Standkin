@@ -53,6 +53,8 @@ export class TestZoneScene extends Phaser.Scene {
   private currentY: number;
   private headAngle: number;
   private bodyAngle: number;
+  private squeezing = false;
+  private sidewaysAngle: number | null = null;
   private readonly dims: ReturnType<typeof computeBodyDimensions>;
   private statsAccumulator = 0;
   private lastFrameMs = 0;
@@ -60,6 +62,7 @@ export class TestZoneScene extends Phaser.Scene {
   private unsubSeason: (() => void) | null = null;
   private unsubDensity: (() => void) | null = null;
   private unsubPathMap: (() => void) | null = null;
+  private unsubDebugVisibility: (() => void) | null = null;
 
   constructor(cfg: TestZoneSceneConfig) {
     super({ key: 'TestZoneScene' });
@@ -142,7 +145,9 @@ export class TestZoneScene extends Phaser.Scene {
       treeSprites: rendererStats.treeSprites,
       propSprites: rendererStats.propSprites,
       visibleTrees: rendererStats.visibleTrees,
+      visibleBushes: rendererStats.visibleBushes,
       visibleProps: rendererStats.visibleProps,
+      visibleObjects: rendererStats.visibleObjects,
       lodTrees: rendererStats.lodTrees,
       bakeQueue: rendererStats.bakeQueue,
       lastBakeMs: Math.round(rendererStats.lastBakeMs * 10) / 10,
@@ -153,6 +158,7 @@ export class TestZoneScene extends Phaser.Scene {
       pathMapVisible: this.terrainRenderer.isPathMapVisible(),
       reachablePercent:
         Math.round(this.terrainRenderer.getLastReachablePercent() * 10) / 10,
+      debugVisibility: this.terrainRenderer.getDebugVisibility(),
     });
   }
 
@@ -223,6 +229,8 @@ export class TestZoneScene extends Phaser.Scene {
         this.currentX = state.x;
         this.currentY = state.y;
         this.headAngle = state.facingAngle;
+        this.squeezing = state.squeezing;
+        this.sidewaysAngle = state.sidewaysAngle;
       }
     );
 
@@ -249,6 +257,14 @@ export class TestZoneScene extends Phaser.Scene {
       }
     );
 
+    this.unsubDebugVisibility = this.cfg.bus.on(
+      'world:debugVisibilityChangeRequested',
+      ({ visibility }) => {
+        this.terrainRenderer.setDebugVisibility(visibility);
+        this.emitStats();
+      }
+    );
+
     this.syncVisualTransforms(0.016);
     this.emitStats();
 
@@ -261,6 +277,8 @@ export class TestZoneScene extends Phaser.Scene {
       this.unsubDensity = null;
       this.unsubPathMap?.();
       this.unsubPathMap = null;
+      this.unsubDebugVisibility?.();
+      this.unsubDebugVisibility = null;
       this.terrainRenderer?.destroy();
     });
   }
@@ -274,7 +292,16 @@ export class TestZoneScene extends Phaser.Scene {
   }
 
   private syncVisualTransforms(dt: number): void {
-    this.bodyAngle = lerpAngle(this.bodyAngle, this.headAngle, Math.min(1, dt * 8));
+    const targetBodyAngle =
+      this.squeezing && this.sidewaysAngle !== null
+        ? this.sidewaysAngle
+        : this.headAngle;
+    const turnSpeed = this.squeezing ? 14 : 8;
+    this.bodyAngle = lerpAngle(
+      this.bodyAngle,
+      targetBodyAngle,
+      Math.min(1, dt * turnSpeed)
+    );
     const bodyRot = this.bodyAngle - Math.PI / 2;
     const headRot = this.headAngle - Math.PI / 2;
 
@@ -323,7 +350,7 @@ export class TestZoneScene extends Phaser.Scene {
       dt
     );
 
-    this.statsAccumulator += dt;
+    this.statsAccumulator += Math.min(0.5, Math.max(0.001, delta / 1000));
     if (this.statsAccumulator >= STATS_INTERVAL_SECONDS) {
       this.statsAccumulator = 0;
       this.emitStats();

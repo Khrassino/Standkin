@@ -29,6 +29,52 @@ function spawnDistance(
   return Math.hypot(x - zone.spawn.x, y - zone.spawn.y);
 }
 
+function isInsideWater(
+  collision: CollisionCatalog,
+  x: number,
+  y: number,
+  margin: number
+): boolean {
+  for (const body of collision.water.bodies) {
+    if (body.kind === 'circle') {
+      if (Math.hypot(x - body.x, y - body.y) < body.radius + margin) {
+        return true;
+      }
+    } else {
+      if (
+        x >= body.x - margin &&
+        x <= body.x + body.width + margin &&
+        y >= body.y - margin &&
+        y <= body.y + body.height + margin
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Maps a uniform random value u in [0, 1) to a canopy size weight in [0, 1]:
+ * - ~8% saplings (0.00 - 0.20 -> 3.0 - 4.0 m, 120 - 160 px)
+ * - ~60% common large trees with rich variation (0.20 - 0.62 -> 4.0 - 6.1 m, 160 - 244 px)
+ * - ~20% tall mature trees (0.62 - 0.82 -> 6.1 - 7.1 m, 244 - 284 px)
+ * - ~12% rare towering giants (0.82 - 1.00 -> 7.1 - 8.0 m, 284 - 320 px)
+ */
+export function sampleCanopySizeWeight(u: number): number {
+  const clamped = u <= 0 ? 0 : u >= 1 ? 0.999999 : u;
+  if (clamped < 0.08) {
+    return (clamped / 0.08) * 0.2;
+  }
+  if (clamped < 0.68) {
+    return 0.2 + ((clamped - 0.08) / 0.6) * 0.42;
+  }
+  if (clamped < 0.88) {
+    return 0.62 + ((clamped - 0.68) / 0.2) * 0.2;
+  }
+  return 0.82 + ((clamped - 0.88) / 0.12) * 0.18;
+}
+
 /**
  * Generates the *maximum density* vegetation set for a chunk. Each tree stores
  * a `densityRank` in [0, 1]; the runtime multiplier selects a nested subset
@@ -39,7 +85,7 @@ export function generateVegetationForChunk(
   config: VegetationGenerationConfig,
   chunk: TerrainChunk
 ): ZoneTreeDef[] {
-  const { zone, vegetation, density } = config;
+  const { zone, vegetation, collision, density } = config;
   const generator = zone.generator;
   if (!generator) return [];
 
@@ -55,6 +101,15 @@ export function generateVegetationForChunk(
   );
   const canopyMinPx = metersToPixels(vegetation.tree.canopyDiameterM.min, ppm);
   const canopyMaxPx = metersToPixels(vegetation.tree.canopyDiameterM.max, ppm);
+  const minAuthoredGapPx = metersToPixels(collision.gaps.generationMinM, ppm);
+
+  const nearbyAuthoredTrees = zone.trees.filter(
+    (tree) =>
+      tree.x >= chunk.originX - 240 &&
+      tree.x <= chunk.originX + chunk.size + 240 &&
+      tree.y >= chunk.originY - 240 &&
+      tree.y <= chunk.originY + chunk.size + 240
+  );
 
   const treeSpacingPx = metersToPixels(vegetation.tree.lattice.spacingM, ppm);
   const treeJitterPx = metersToPixels(vegetation.tree.lattice.jitterM, ppm);
@@ -81,7 +136,8 @@ export function generateVegetationForChunk(
   const maxY = chunk.originY + chunk.size;
 
   forEachHexCellInRect(treeLattice, minX, minY, maxX, maxY, (cell) => {
-    const sizeRank = hash32(seed, cell.col, cell.row, 5501) / 4294967296;
+    const u = hash32(seed, cell.col, cell.row, 5501) / 4294967296;
+    const sizeRank = sampleCanopySizeWeight(u);
     const canopyDiameter =
       canopyMinPx + sizeRank * (canopyMaxPx - canopyMinPx);
     const canopyRadius = canopyDiameter / 2;
@@ -95,6 +151,16 @@ export function generateVegetationForChunk(
       return;
     }
     if (spawnDistance(zone, cell.x, cell.y) < clearingRadius) return;
+    if (isInsideWater(collision, cell.x, cell.y, trunkRadiusPx + 8)) return;
+    for (const authored of nearbyAuthoredTrees) {
+      if (authored.trunkRadius <= 0) continue;
+      if (
+        Math.hypot(cell.x - authored.x, cell.y - authored.y) <
+        trunkRadiusPx + authored.trunkRadius + minAuthoredGapPx
+      ) {
+        return;
+      }
+    }
 
     const targetMax = baseDensityAt(cell.x, cell.y, densityConfig) * maxMultiplier;
     const pMax = Math.min(1, targetMax / treeMaxDensity);
@@ -156,6 +222,7 @@ export function generateVegetationForChunk(
       return;
     }
     if (spawnDistance(zone, cell.x, cell.y) < clearingRadius) return;
+    if (isInsideWater(collision, cell.x, cell.y, bushRadius + 4)) return;
 
     const targetMax =
       baseDensityAt(cell.x, cell.y, densityConfig) *

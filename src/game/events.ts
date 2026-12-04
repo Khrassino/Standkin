@@ -21,7 +21,26 @@ export interface WorldStateUpdatedEvent {
   y: number;
   facingAngle: number;
   moving: boolean;
+  squeezing: boolean;
+  speedMultiplier: number;
+  sidewaysAngle: number | null;
 }
+
+export interface DebugLayerVisibility {
+  trees: boolean;
+  bushes: boolean;
+  rocks: boolean;
+  grass: boolean;
+  logs: boolean;
+}
+
+export const DEFAULT_DEBUG_LAYER_VISIBILITY: DebugLayerVisibility = {
+  trees: true,
+  bushes: true,
+  rocks: true,
+  grass: true,
+  logs: true,
+};
 
 export interface WorldStatsUpdatedEvent {
   zoneId: string;
@@ -34,7 +53,9 @@ export interface WorldStatsUpdatedEvent {
   treeSprites: number;
   propSprites: number;
   visibleTrees: number;
+  visibleBushes: number;
   visibleProps: number;
+  visibleObjects: number;
   lodTrees: number;
   bakeQueue: number;
   lastBakeMs: number;
@@ -44,6 +65,7 @@ export interface WorldStatsUpdatedEvent {
   maxDensityMultiplier: number;
   pathMapVisible: boolean;
   reachablePercent: number;
+  debugVisibility: DebugLayerVisibility;
 }
 
 export interface GameEventMap {
@@ -58,6 +80,7 @@ export interface GameEventMap {
   'world:seasonChanged': { season: TreeSeasonId };
   'world:densityChangeRequested': { multiplier: number };
   'world:pathMapToggleRequested': { visible: boolean };
+  'world:debugVisibilityChangeRequested': { visibility: Partial<DebugLayerVisibility> };
   'save:requested': { slotIndex: number };
   'save:completed': {
     slotIndex: number;

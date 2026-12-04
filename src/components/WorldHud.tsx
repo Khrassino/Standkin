@@ -1,5 +1,7 @@
 import { ContentRegistry, TreeSeasonId, getLocalizedText } from '../game/dataValidator';
 import {
+  DEFAULT_DEBUG_LAYER_VISIBILITY,
+  DebugLayerVisibility,
   GameEventBus,
   WorldStateUpdatedEvent,
   WorldStatsUpdatedEvent,
@@ -206,20 +208,19 @@ export function WorldHud({
           </div>
           <div>
             tiles {worldStats.chunksLoaded}/{worldStats.totalChunks} · draw{' '}
-            {worldStats.drawCalls}
+            {worldStats.drawCalls} · obj {worldStats.visibleObjects}
           </div>
           <div>
-            trees {worldStats.visibleTrees} · props {worldStats.visibleProps} · lod{' '}
-            {worldStats.lodTrees}
+            árv {worldStats.visibleTrees} · arb {worldStats.visibleBushes} · props{' '}
+            {worldStats.visibleProps}
           </div>
           <div>
             sprites {worldStats.treeSprites + worldStats.propSprites} · bakes{' '}
-            {worldStats.bakeQueue}
+            {worldStats.bakeQueue} · {worldStats.lastBakeMs}ms
           </div>
-          <div>
-            bake {worldStats.lastBakeMs}ms · gen {worldStats.generatedChunks}
+          <div className="text-[#6F7378]">
+            {worldStats.season} · gen {worldStats.generatedChunks}
           </div>
-          <div className="text-[#6F7378]">{worldStats.season}</div>
 
           <div className="mt-2 border-t border-white/10 pt-2">
             <div className="flex items-center justify-between gap-2">
@@ -266,6 +267,61 @@ export function WorldHud({
               ? ` · ${worldStats.reachablePercent.toFixed(1)}%`
               : ''}
           </button>
+
+          <div className="mt-2 border-t border-white/10 pt-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="uppercase tracking-[0.12em]">
+                {t.layers.label}
+              </span>
+              {Object.values(worldStats.debugVisibility).some((v) => !v) && (
+                <button
+                  type="button"
+                  data-testid="hud-layer-all"
+                  onClick={() =>
+                    bus.emit('world:debugVisibilityChangeRequested', {
+                      visibility: { ...DEFAULT_DEBUG_LAYER_VISIBILITY },
+                    })
+                  }
+                  className="text-[9px] uppercase tracking-[0.12em] text-[#C8BFA8] hover:text-[#F1EDE4] cursor-pointer"
+                >
+                  {t.layers.showAll}
+                </button>
+              )}
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {(
+                [
+                  ['trees', t.layers.trees],
+                  ['bushes', t.layers.bushes],
+                  ['rocks', t.layers.rocks],
+                  ['grass', t.layers.grass],
+                  ['logs', t.layers.logs],
+                ] as ReadonlyArray<readonly [keyof DebugLayerVisibility, string]>
+              ).map(([layerKey, label]) => {
+                const active = worldStats.debugVisibility[layerKey];
+                return (
+                  <button
+                    key={layerKey}
+                    type="button"
+                    data-testid={`hud-layer-${layerKey}`}
+                    aria-pressed={active}
+                    onClick={() =>
+                      bus.emit('world:debugVisibilityChangeRequested', {
+                        visibility: { [layerKey]: !active },
+                      })
+                    }
+                    className={`border px-1.5 py-0.5 text-[9px] uppercase tracking-[0.1em] transition-colors duration-150 cursor-pointer ${
+                      active
+                        ? 'border-white/35 bg-white/[0.1] text-[#E6E2D8]'
+                        : 'border-white/10 bg-transparent text-[#5F646A] line-through hover:border-white/22 hover:text-[#9A9E9F]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 

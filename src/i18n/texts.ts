@@ -247,6 +247,15 @@ export interface LocaleTexts {
     returnToMenu: string;
     densityLabel: string;
     pathMapLabel: string;
+    layers: {
+      label: string;
+      trees: string;
+      bushes: string;
+      rocks: string;
+      grass: string;
+      logs: string;
+      showAll: string;
+    };
     seasons: {
       label: string;
       spring: string;
@@ -604,6 +613,15 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       returnToMenu: 'Voltar ao Menu',
       densityLabel: 'Densidade',
       pathMapLabel: 'Mapa de caminhos',
+      layers: {
+        label: 'Camadas',
+        trees: 'Árvores',
+        bushes: 'Arbustos',
+        rocks: 'Rochas',
+        grass: 'Gramas',
+        logs: 'Troncos',
+        showAll: 'Tudo',
+      },
       seasons: {
         label: 'Estação',
         spring: 'Primavera',
@@ -959,6 +977,15 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       returnToMenu: 'Return to Menu',
       densityLabel: 'Density',
       pathMapLabel: 'Path map',
+      layers: {
+        label: 'Layers',
+        trees: 'Trees',
+        bushes: 'Bushes',
+        rocks: 'Rocks',
+        grass: 'Grass',
+        logs: 'Logs',
+        showAll: 'All',
+      },
       seasons: {
         label: 'Season',
         spring: 'Spring',

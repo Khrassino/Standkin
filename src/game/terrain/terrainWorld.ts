@@ -1,8 +1,10 @@
+import { normalizeAngle } from '../characterBody';
 import type {
   CollisionCatalog,
   TerrainDensityCatalog,
   TreeSeasonId,
   VegetationCatalog,
+  WaterBodyDef,
   ZoneDef,
   ZoneObstacleDef,
   ZonePropDef,
@@ -33,6 +35,12 @@ export interface TerrainCatalogs {
   vegetation: VegetationCatalog;
   collision: CollisionCatalog;
   density: TerrainDensityCatalog;
+}
+
+export interface VegetationPassageState {
+  speedMultiplier: number;
+  squeezing: boolean;
+  sidewaysAngle: number | null;
 }
 
 function obstacleBounds(obstacle: ZoneObstacleDef): {
@@ -247,7 +255,10 @@ export class TerrainWorld {
       cy,
       this.chunkSize,
       this.zone.generator?.tileSize,
-      { skipTrees: Boolean(this.catalogs && this.zone.generator) }
+      {
+        skipTrees: Boolean(this.catalogs && this.zone.generator),
+        waterBodies: this.catalogs?.collision.water.bodies,
+      }
     );
 
     if (this.catalogs && this.zone.generator) {
@@ -361,7 +372,9 @@ export class TerrainWorld {
     width: number;
     height: number;
   }> {
-    const bodies = this.catalogs?.collision.water.bodies ?? [];
+    const water = this.catalogs?.collision.water;
+    if (water && !water.blocks) return [];
+    const bodies = water?.bodies ?? [];
     return bodies
       .filter((body) => body.kind === 'rect')
       .map((body) => ({
@@ -372,18 +385,29 @@ export class TerrainWorld {
       }));
   }
 
+  getWaterBodies(): WaterBodyDef[] {
+    return this.catalogs?.collision.water.bodies ?? [];
+  }
+
   getWaterCircles(): StaticCircleCollider[] {
     return this.waterColliders;
   }
 
   /**
-   * Local speed penalty when the player is squeezing through a gap whose free
-   * space is between the difficult and normal thresholds.
+   * Local passage state when the player is squeezing through a gap whose free
+   * space is between the difficult and normal thresholds. Returns the halved
+   * speed and a sideways torso angle aligned with the narrow chest-to-back axis.
    */
-  getVegetationSpeedMultiplier(x: number, y: number): number {
+  getVegetationPassageState(
+    x: number,
+    y: number,
+    facingAngle = 0
+  ): VegetationPassageState {
     const collision = this.catalogs?.collision;
     const vegetation = this.catalogs?.vegetation;
-    if (!collision || !vegetation) return 1;
+    if (!collision || !vegetation) {
+      return { speedMultiplier: 1, squeezing: false, sidewaysAngle: null };
+    }
 
     const ppm = vegetation.scale.pixelsPerMeter;
     const difficultMin = collision.gaps.difficultMinM * ppm;
@@ -424,12 +448,32 @@ export class TerrainWorld {
         const projectedY = a.y + aby * t;
         const perpendicular = Math.hypot(x - projectedX, y - projectedY);
         if (perpendicular <= gap / 2 + passageRadius + 2) {
-          return collision.gaps.difficultSpeedMultiplier;
+          const lineAngle = normalizeAngle(Math.atan2(aby, abx));
+          const oppositeAngle = normalizeAngle(lineAngle + Math.PI);
+          const diffPrimary = Math.abs(normalizeAngle(lineAngle - facingAngle));
+          const diffOpposite = Math.abs(
+            normalizeAngle(oppositeAngle - facingAngle)
+          );
+          const sidewaysAngle =
+            diffPrimary <= diffOpposite ? lineAngle : oppositeAngle;
+          return {
+            speedMultiplier: collision.gaps.difficultSpeedMultiplier,
+            squeezing: true,
+            sidewaysAngle,
+          };
         }
       }
     }
 
-    return 1;
+    return { speedMultiplier: 1, squeezing: false, sidewaysAngle: null };
+  }
+
+  /**
+   * Local speed penalty when the player is squeezing through a gap whose free
+   * space is between the difficult and normal thresholds.
+   */
+  getVegetationSpeedMultiplier(x: number, y: number): number {
+    return this.getVegetationPassageState(x, y).speedMultiplier;
   }
 
   getAllTrees(multiplier = this.densityMultiplier): ZoneTreeDef[] {
@@ -461,6 +505,10 @@ export class TerrainWorld {
     const bodyRadiusPx = collision
       ? collision.pathfinding.bodyRadiusM * ppm
       : this.zone.playerCollisionRadius;
+    const waterBlocks = collision?.water.blocks ?? true;
+    const circles = waterBlocks
+      ? [...this.propColliders, ...this.waterColliders]
+      : this.propColliders;
 
     return computePathMap({
       worldWidth: this.zone.width,
@@ -470,8 +518,8 @@ export class TerrainWorld {
       gridPx,
       bodyRadiusPx,
       trees: this.getAllTrees(multiplier),
-      circles: this.propColliders,
-      rects: this.getWaterRects(),
+      circles,
+      rects: waterBlocks ? this.getWaterRects() : [],
       obstacles: this.zone.obstacles,
     });
   }

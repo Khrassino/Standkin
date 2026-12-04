@@ -57,18 +57,19 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 - `src/game/characterRenderer.ts`
   - Renderizador Canvas 2D top-down compartilhado (`renderTopDownBody`, `renderTorsoAndHandsLayer`, `renderHeadLayer`) desenhando exclusivamente a anatomia limpa + tom de pele e rotação independente da cabeça (sem desenhar cabelos, pelos faciais, roupas ou acessórios esteticamente por enquanto).
 - `src/game/treeRenderer.ts`
-  - Renderizador Canvas 2D procedural para coníferas top-down (`renderTreeGroundShadow`, `renderWoodTrunk`, `renderPineCanopy`, `renderBareBranchCrown`) com 5 variações sazonais (`spring` com pontas claras, `summer`, `autumn`, `winter` e `winter_snow` com neve sobre copas e galhos sem folhas) em 5 paletas/texturas, galhos secos expostos no outono/inverno, copas sem folhas para `winterBare` e troncos redondos de madeira proporcionais com casca, raízes e anéis de crescimento.
+  - Renderizador Canvas 2D procedural exclusivamente por código (sem sprites/imagens) para coníferas e arbustos top-down (`renderTreeGroundShadow`, `renderWoodTrunk`, `renderPineCanopy`, `renderBareBranchCrown`, `renderBushGroundShadow`, `renderBushCanopy`) com 5 variações sazonais (`spring` com pontas claras, `summer`, `autumn`, `winter` e `winter_snow` com neve sobre copas e galhos sem folhas) em 5 paletas/texturas, galhos secos expostos no outono/inverno, copas sem folhas para `winterBare` e troncos redondos de madeira proporcionais (`0,2 m` = `8 px` de raio na geração procedural).
 - `src/game/propSprites.ts`
-  - Catálogo de recortes verificados de `/assets/aistudio/Sprites_cef24b53.png` (troncos caídos, tocos, pedras com musgo, cogumelos, arbustos sazonais, samambaias, tufos de grama e folhas), remoção pura de fundo branco por flood-fill a partir das bordas (`stripWhiteBackgroundFromRgba`) e resolução sazonal (`resolveSeasonalPropSpriteId`).
+  - Catálogo de recortes verificados de `/assets/aistudio/Sprites_cef24b53.png` (troncos caídos, tocos, pedras com musgo, cogumelos, samambaias, tufos de grama e folhas), remoção pura de fundo branco por flood-fill a partir das bordas (`stripWhiteBackgroundFromRgba`) e resolução sazonal (`resolveSeasonalPropSpriteId`). Arbustos procedurais são gerados por código via `vegetationGenerator`.
 - `src/game/worldSim.ts`
-  - Simulação pura da zona de testes (`WorldSimulation` + ponte de eventos `createWorldSystemsBridge`): movimento WASD independente de framerate (`dt` limitado), colisão circular contra limites da zona, obstáculos e exclusivamente o `trunkRadius` das árvores (permitindo andar sob copas largas), e cálculo do ângulo da cabeça em direção ao cursor. Consultas de colisão passam pelo broadphase espacial de `TerrainWorld`, então árvores procedurais também bloqueiam o jogador.
-- `src/game/terrain/` — geração procedural pura (sem Phaser)
+  - Simulação pura da zona de testes (`WorldSimulation` + ponte de eventos `createWorldSystemsBridge`): movimento WASD independente de framerate (`dt` limitado), colisão circular contra limites da zona, obstáculos, props bloqueantes (`data/collision.json`), corpos d'água e exclusivamente o `trunkRadius` das árvores (permitindo andar sob copas largas e através de arbustos), passagem com redução de `0,5×` e estado `squeezing` ("andar de lado") entre `0,6 m` e `0,9 m`, e cálculo do ângulo da cabeça em direção ao cursor. Consultas de colisão passam pelo broadphase espacial de `TerrainWorld`.
+- `src/game/terrain/` & `src/game/vegetation/` — geração procedural pura (sem Phaser)
   - `rng.ts`: hash determinístico (`hash32`) e `mulberry32`, sem estado global.
   - `noise.ts`: value noise 2D e FBM com interpolação smoothstep.
-  - `chunkGenerator.ts`: gera materiais de solo (base, musgo, terra, folhiço), máscara de neve e scatter determinístico de árvores/props por chunk. O layout não depende da estação.
-  - `terrainWorld.ts`: cache de chunks, bucketização do conteúdo autoral por chunk, broadphase espacial e perfis de paleta por estação. É a única fonte de verdade usada por renderização e colisão, evitando divergência entre visual e colisor.
+  - `chunkGenerator.ts`: gera materiais de solo (base, musgo, terra, folhiço), máscara de neve e scatter determinístico de props por chunk evitando corpos d'água. O layout não depende da estação.
+  - `terrainWorld.ts`: cache de chunks, bucketização do conteúdo autoral por chunk, broadphase espacial, consulta de passagem estreita (`getVegetationPassageState`) e perfis de paleta por estação. É a única fonte de verdade usada por renderização e colisão.
   - `spatialHash.ts`: grade uniforme usada para limitar consultas de colisão.
-  - `scatterPresets.ts`: tabela de pesos/escala/variantes sazonais dos props gerados.
+  - `scatterPresets.ts`: tabela de pesos/escala/variantes sazonais dos props gerados (sem sprites de arbusto).
+  - `vegetation/vegetationGenerator.ts`, `hexLattice.ts`, `pathMap.ts`, `scale.ts`: geração determinística por grade hexagonal respeitando densidade em `treesPerHectare` (`data/terrain_density.json`), espaçamento mínimo (`>= 0,6 m`) entre troncos gerados/autorais, exclusão em corpos d'água e flood-fill de alcançabilidade em grade de `0,1 m`.
 - `src/game/saves.ts`
   - Persistência em 3 slots no `localStorage` (`strandkin_saves_v1`), armazenando metadados do slot + `GameRunSave` (`version: 2`, personagem completo, aparência, traços, antecedente/flags, objetivo, dificuldade, regras, zona e posição/ângulo), além de `switchSavePresetFlagsOnly`.
 - `src/game/settings.ts` & `src/game/audio.ts`
@@ -76,11 +77,11 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 
 ### 2.3 Camada de Mundo Phaser 4 (`src/world/`)
 - `src/world/TestZoneScene.ts`
-  - Cena `Phaser.Scene` que monta o jogador, a câmera com follow suave, lê WASD + ponteiro, publica `world:input` e aplica `world:stateUpdated`/`world:seasonChangeRequested`. O terreno e a vegetação são delegados ao `TerrainChunkRenderer`; a cena também publica `world:statsUpdated` a cada 500 ms para o HUD de performance.
+  - Cena `Phaser.Scene` que monta o jogador, a câmera com follow suave, rotaciona o torso de lado durante `squeezing` em passagens de `0,6–0,9 m`, lê WASD + ponteiro, publica `world:input` e aplica `world:stateUpdated`/`world:seasonChangeRequested`/`world:densityChangeRequested`/`world:pathMapToggleRequested`/`world:debugVisibilityChangeRequested`. O terreno e a vegetação são delegados ao `TerrainChunkRenderer`; a cena também publica `world:statsUpdated` a cada 500 ms para o painel `F3`.
 - `src/world/TerrainChunkRenderer.ts`
-  - Streaming de chunks ao redor da câmera. Cada chunk assa solo, grade métrica, obstáculos, borda do mundo e decalques de solo em **uma única textura** por estação (1 draw por chunk por frame). O mapa de materiais é pintado a 1 pixel por tile e ampliado com suavização, então terra, musgo e neve formam manchas orgânicas em vez de quadrados de 16 px; detalhes (lâminas, seixos, gravetos, brilho de neve) são assados por cima. Props de camada `mid` e árvores são instanciados apenas para chunks carregados e destruídos ao sair. A troca de estação retexturiza árvores/props imediatamente e reagenda o rebake do solo com orçamento de 1 chunk por frame.
+  - Streaming de chunks ao redor da câmera com frustum culling por objeto/chunk, grade métrica de `4 m` (`160 px`), renderização de corpos d'água (`water.bodies`), arbustos sem sprite de tronco (em profundidade baixa) e copas/troncos/sombras detalhados em todas as distâncias (sem substituição por círculos LOD verdes), além de filtragem de visibilidade por camada (`trees`, `bushes`, `rocks`, `grass`, `logs`) tanto para sprites de meia altura quanto para decalques assados no solo. Cada chunk assa solo, grade, água, obstáculos, borda e decalques em uma única textura por estação.
 - `src/world/TreeTextureFactory.ts`
-  - Cache compartilhado de copas, sombras e troncos por variante + faixa de tamanho + estação. Uma floresta de milhares de árvores reutiliza poucos protótipos; texturas de estações inativas são descartadas ao trocar de estação para limitar memória.
+  - Cache compartilhado de copas, arbustos, LOD plano, sombras e troncos por variante + faixa de tamanho + estação; texturas de estações inativas são descartadas ao trocar de estação.
 - `src/world/PropTextureFactory.ts`
   - Recorte e limpeza de fundo dos props uma única vez por `spriteId`, compartilhado por todas as instâncias.
 - `src/world/PhaserWorldController.ts`
@@ -112,10 +113,13 @@ Documento técnico vivo da arquitetura atual e da extensão de criação complet
 | `character:updated` | `App` | Ouvintes futuros | `{ profile: CharacterProfile }` |
 | `world:enterRequested` | `App` | Ouvintes futuros | `{ runSave: GameRunSave; activeSlotIndex: number \| null }` |
 | `world:input` | `TestZoneScene` | `createWorldSystemsBridge` | `{ moveX: number; moveY: number; aimWorldX: number; aimWorldY: number; dt: number }` |
-| `world:stateUpdated` | `createWorldSystemsBridge` | `TestZoneScene`, `WorldViewport` | `{ zoneId: string; x: number; y: number; facingAngle: number; moving: boolean }` |
-| `world:statsUpdated` | `TestZoneScene` | `WorldViewport` | `{ zoneId, fps, chunksLoaded, totalChunks, groundTextures, treeSprites, propSprites, visibleTrees, visibleProps, bakeQueue, lastBakeMs, generatedChunks, season }` |
+| `world:stateUpdated` | `createWorldSystemsBridge` | `TestZoneScene`, `WorldViewport` | `{ zoneId: string; x: number; y: number; facingAngle: number; moving: boolean; squeezing: boolean; speedMultiplier: number; sidewaysAngle: number \| null }` |
+| `world:statsUpdated` | `TestZoneScene` | `WorldViewport` | `{ zoneId, fps, frameMs, drawCalls, chunksLoaded, totalChunks, groundTextures, treeSprites, propSprites, visibleTrees, visibleBushes, visibleProps, visibleObjects, lodTrees, bakeQueue, lastBakeMs, generatedChunks, season, densityMultiplier, maxDensityMultiplier, pathMapVisible, reachablePercent, debugVisibility }` |
 | `world:seasonChangeRequested` | `WorldHud` | `TestZoneScene` | `{ season: 'spring' \| 'summer' \| 'autumn' \| 'winter' \| 'winter_snow' }` |
 | `world:seasonChanged` | `TestZoneScene` | `WorldViewport` | `{ season: 'spring' \| 'summer' \| 'autumn' \| 'winter' \| 'winter_snow' }` |
+| `world:densityChangeRequested` | `WorldHud` | `TestZoneScene` | `{ multiplier: number }` |
+| `world:pathMapToggleRequested` | `WorldHud` | `TestZoneScene` | `{ visible: boolean }` |
+| `world:debugVisibilityChangeRequested` | `WorldHud` | `TestZoneScene` | `{ visibility: Partial<DebugLayerVisibility> }` |
 | `save:requested` | `WorldHud` | `createWorldSystemsBridge` | `{ slotIndex: number }` |
 | `save:completed` | `createWorldSystemsBridge` | `WorldViewport`, `App` | `{ slotIndex: number; slots: SaveSlotRecord[]; updatedAtIso: string; runSave: GameRunSave }` |
 | `preset:switchRequested` | `WorldHud` | `createWorldSystemsBridge` | `{ presetId: string }` |
