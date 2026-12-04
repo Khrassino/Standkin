@@ -1,5 +1,9 @@
 import { ContentRegistry, TreeSeasonId, getLocalizedText } from '../game/dataValidator';
-import { GameEventBus, WorldStateUpdatedEvent } from '../game/events';
+import {
+  GameEventBus,
+  WorldStateUpdatedEvent,
+  WorldStatsUpdatedEvent,
+} from '../game/events';
 import { GameRunSave, SaveSlotRecord } from '../game/saves';
 import { LocaleId, LocaleTexts } from '../i18n/texts';
 
@@ -9,12 +13,14 @@ interface WorldHudProps {
   registry: ContentRegistry;
   runSave: GameRunSave;
   worldPosition: WorldStateUpdatedEvent;
+  worldStats: WorldStatsUpdatedEvent | null;
   activeSeason: TreeSeasonId;
   saveSlots: SaveSlotRecord[];
   activeSlotIndex: number | null;
   paused: boolean;
   savedFeedbackSlot: number | null;
   showControlHints: boolean;
+  debugVisible: boolean;
   bus: GameEventBus;
   onTogglePause: () => void;
 }
@@ -25,12 +31,14 @@ export function WorldHud({
   registry,
   runSave,
   worldPosition,
+  worldStats,
   activeSeason,
   saveSlots,
   activeSlotIndex,
   paused,
   savedFeedbackSlot,
   showControlHints,
+  debugVisible,
   bus,
   onTogglePause,
 }: WorldHudProps) {
@@ -171,6 +179,93 @@ export function WorldHud({
           <span className="border border-white/10 bg-[#090A0C]/80 px-3 py-1.5 text-[11px] uppercase tracking-[0.14em] text-[#8E9196]">
             {t.controlsHint}
           </span>
+        </div>
+      )}
+
+      {/* F3 Debug Panel */}
+      {debugVisible && worldStats && !paused && (
+        <div
+          data-testid="hud-perf"
+          className="pointer-events-auto fixed bottom-4 right-4 z-20 w-[270px] border border-white/12 bg-[#090A0C]/92 px-3 py-2 font-mono-tabular text-[10px] leading-relaxed text-[#8E9196]"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <span className="uppercase tracking-[0.18em] text-[#B6B2A8]">
+              f3 · debug
+            </span>
+            <span
+              className={
+                worldStats.fps >= 55
+                  ? 'text-[#8FB88A]'
+                  : worldStats.fps >= 35
+                    ? 'text-[#D6B36A]'
+                    : 'text-[#D27B6B]'
+              }
+            >
+              {worldStats.fps.toFixed(1)} fps · {worldStats.frameMs.toFixed(1)} ms
+            </span>
+          </div>
+          <div>
+            tiles {worldStats.chunksLoaded}/{worldStats.totalChunks} · draw{' '}
+            {worldStats.drawCalls}
+          </div>
+          <div>
+            trees {worldStats.visibleTrees} · props {worldStats.visibleProps} · lod{' '}
+            {worldStats.lodTrees}
+          </div>
+          <div>
+            sprites {worldStats.treeSprites + worldStats.propSprites} · bakes{' '}
+            {worldStats.bakeQueue}
+          </div>
+          <div>
+            bake {worldStats.lastBakeMs}ms · gen {worldStats.generatedChunks}
+          </div>
+          <div className="text-[#6F7378]">{worldStats.season}</div>
+
+          <div className="mt-2 border-t border-white/10 pt-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="uppercase tracking-[0.12em]">
+                {t.densityLabel ?? 'densidade'}
+              </span>
+              <span className="text-[#D6D2C9]">
+                {worldStats.densityMultiplier.toFixed(1)}×
+              </span>
+            </div>
+            <input
+              data-testid="hud-density-slider"
+              type="range"
+              min={registry.terrainDensity.multiplier.min}
+              max={registry.terrainDensity.multiplier.max}
+              step={registry.terrainDensity.multiplier.step}
+              value={worldStats.densityMultiplier}
+              onChange={(event) =>
+                bus.emit('world:densityChangeRequested', {
+                  multiplier: Number(event.target.value),
+                })
+              }
+              className="mt-1 w-full accent-[#8FB88A]"
+            />
+          </div>
+
+          <button
+            type="button"
+            data-testid="hud-path-map-toggle"
+            aria-pressed={worldStats.pathMapVisible}
+            onClick={() =>
+              bus.emit('world:pathMapToggleRequested', {
+                visible: !worldStats.pathMapVisible,
+              })
+            }
+            className={`mt-2 w-full border px-2 py-1 text-[10px] uppercase tracking-[0.12em] transition-colors duration-150 cursor-pointer ${
+              worldStats.pathMapVisible
+                ? 'border-white/40 bg-white/[0.12] text-[#F1EDE4]'
+                : 'border-white/14 bg-transparent text-[#9A9E9F] hover:border-white/28'
+            }`}
+          >
+            {t.pathMapLabel ?? 'mapa de caminhos'}
+            {worldStats.pathMapVisible
+              ? ` · ${worldStats.reachablePercent.toFixed(1)}%`
+              : ''}
+          </button>
         </div>
       )}
 

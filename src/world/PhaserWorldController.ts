@@ -23,6 +23,9 @@ export function mountPhaserWorld(
     registry
   );
   const zone = bridge.getZone();
+  const terrain = bridge.getTerrain();
+  const initialSeason =
+    initialRunSave.world.season ?? zone.defaultSeason;
 
   const scene = new TestZoneScene({
     bus,
@@ -34,6 +37,8 @@ export function mountPhaserWorld(
       y: initialRunSave.world.y,
       facingAngle: initialRunSave.world.facingAngle,
     },
+    terrain,
+    initialSeason,
   });
 
   const width = Math.max(320, container.clientWidth || window.innerWidth);

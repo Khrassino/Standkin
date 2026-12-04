@@ -10,13 +10,14 @@ import {
   sanitizeCharacterProfile,
   switchCharacterPresetFlagsOnly,
 } from './characterProfile';
-import { ContentRegistry, PresetsDataCatalog, TraitsDataCatalog, ZoneDef } from './dataValidator';
+import { ContentRegistry, PresetsDataCatalog, TraitsDataCatalog, TreeSeasonId, ZoneDef, isTreeSeasonId } from './dataValidator';
 
 export interface WorldSavePosition {
   zoneId: string;
   x: number;
   y: number;
   facingAngle: number;
+  season?: TreeSeasonId;
 }
 
 export interface GameRunSave {
@@ -102,6 +103,7 @@ function sanitizeWorldPosition(
       x: defaultZone.spawn.x,
       y: defaultZone.spawn.y,
       facingAngle: defaultZone.spawn.facingAngle,
+      season: defaultZone.defaultSeason,
     };
   }
 
@@ -119,12 +121,16 @@ function sanitizeWorldPosition(
     typeof raw.facingAngle === 'number' && Number.isFinite(raw.facingAngle)
       ? raw.facingAngle
       : matchedZone.spawn.facingAngle;
+  const season = isTreeSeasonId(raw.season)
+    ? raw.season
+    : matchedZone.defaultSeason;
 
   return {
     zoneId: matchedZone.id,
     x,
     y,
     facingAngle,
+    season,
   };
 }
 
@@ -260,6 +266,7 @@ export function createInitialRunSave(
       x: zone.spawn.x,
       y: zone.spawn.y,
       facingAngle: zone.spawn.facingAngle,
+      season: zone.defaultSeason,
     },
     daysSurvived: 0,
   };

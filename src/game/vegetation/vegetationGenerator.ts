@@ -1,0 +1,196 @@
+import type {
+  CollisionCatalog,
+  TerrainDensityCatalog,
+  VegetationCatalog,
+  ZoneDef,
+  ZoneTreeDef,
+} from '../dataValidator';
+import { hash32, mulberry32 } from '../terrain/rng';
+import type { TerrainChunk } from '../terrain/terrainTypes';
+import { forEachHexCellInRect } from './hexLattice';
+import {
+  baseDensityAt,
+  hexLatticeDensityPerHectare,
+  metersToPixels,
+} from './scale';
+
+export interface VegetationGenerationConfig {
+  zone: ZoneDef;
+  vegetation: VegetationCatalog;
+  collision: CollisionCatalog;
+  density: TerrainDensityCatalog;
+}
+
+function spawnDistance(
+  zone: ZoneDef,
+  x: number,
+  y: number
+): number {
+  return Math.hypot(x - zone.spawn.x, y - zone.spawn.y);
+}
+
+/**
+ * Generates the *maximum density* vegetation set for a chunk. Each tree stores
+ * a `densityRank` in [0, 1]; the runtime multiplier selects a nested subset
+ * (`rank <= multiplier / maxMultiplier`). Lower multipliers therefore never
+ * move or regenerate trees, and all five seasons share the same layout.
+ */
+export function generateVegetationForChunk(
+  config: VegetationGenerationConfig,
+  chunk: TerrainChunk
+): ZoneTreeDef[] {
+  const { zone, vegetation, density } = config;
+  const generator = zone.generator;
+  if (!generator) return [];
+
+  const ppm = vegetation.scale.pixelsPerMeter;
+  const seed = generator.seed;
+  const clearingRadius = generator.authoredRadius;
+  const maxMultiplier = density.multiplier.max;
+
+  const trunkRadiusPx = metersToPixels(vegetation.tree.trunkRadiusM, ppm);
+  const trunkDiameterPx = metersToPixels(
+    vegetation.tree.trunkVisualDiameterM,
+    ppm
+  );
+  const canopyMinPx = metersToPixels(vegetation.tree.canopyDiameterM.min, ppm);
+  const canopyMaxPx = metersToPixels(vegetation.tree.canopyDiameterM.max, ppm);
+
+  const treeSpacingPx = metersToPixels(vegetation.tree.lattice.spacingM, ppm);
+  const treeJitterPx = metersToPixels(vegetation.tree.lattice.jitterM, ppm);
+  const treeLattice = {
+    spacingPx: treeSpacingPx,
+    jitterPx: treeJitterPx,
+    seed: seed + 501,
+  };
+  const treeMaxDensity = hexLatticeDensityPerHectare(treeSpacingPx, ppm);
+
+  const densityConfig = {
+    seed,
+    forestBase: density.forest.base,
+    fieldBase: density.field.base,
+    frequency: density.noise.frequency,
+    threshold: density.noise.threshold,
+    variationFrequency: density.noise.variationFrequency,
+  };
+
+  const trees: ZoneTreeDef[] = [];
+  const minX = chunk.originX;
+  const minY = chunk.originY;
+  const maxX = chunk.originX + chunk.size;
+  const maxY = chunk.originY + chunk.size;
+
+  forEachHexCellInRect(treeLattice, minX, minY, maxX, maxY, (cell) => {
+    const sizeRank = hash32(seed, cell.col, cell.row, 5501) / 4294967296;
+    const canopyDiameter =
+      canopyMinPx + sizeRank * (canopyMaxPx - canopyMinPx);
+    const canopyRadius = canopyDiameter / 2;
+    const edge = canopyRadius;
+    if (
+      cell.x < edge ||
+      cell.y < edge ||
+      cell.x > zone.width - edge ||
+      cell.y > zone.height - edge
+    ) {
+      return;
+    }
+    if (spawnDistance(zone, cell.x, cell.y) < clearingRadius) return;
+
+    const targetMax = baseDensityAt(cell.x, cell.y, densityConfig) * maxMultiplier;
+    const pMax = Math.min(1, targetMax / treeMaxDensity);
+    if (pMax <= 0 || cell.rank >= pMax) return;
+
+    const densityRank = pMax > 0 ? cell.rank / pMax : 0;
+    const random = mulberry32(
+      (seed ^ (cell.col * 374761393) ^ (cell.row * 668265263)) >>> 0
+    );
+    const variant =
+      vegetation.tree.variants[
+        Math.floor(random() * vegetation.tree.variants.length)
+      ];
+    const treeSeed = Math.floor(random() * 1_000_000_000);
+    const rotation = random() * Math.PI * 2;
+    const winterBare = random() < vegetation.tree.winterBareChance;
+
+    trees.push({
+      id: `gen_${chunk.cx}_${chunk.cy}_t_${cell.col}_${cell.row}`,
+      variant,
+      x: cell.x,
+      y: cell.y,
+      trunkRadius: trunkRadiusPx,
+      trunkDiameter: trunkDiameterPx,
+      canopyRadius,
+      canopyDiameter,
+      seed: treeSeed,
+      rotation,
+      winterBare,
+      kind: 'tree',
+      blocksMovement: true,
+      densityRank,
+      source: 'generated',
+    });
+  });
+
+  const bushSpacingPx = metersToPixels(vegetation.bush.lattice.spacingM, ppm);
+  const bushJitterPx = metersToPixels(vegetation.bush.lattice.jitterM, ppm);
+  const bushLattice = {
+    spacingPx: bushSpacingPx,
+    jitterPx: bushJitterPx,
+    seed: seed + 733,
+  };
+  const bushMaxDensity = hexLatticeDensityPerHectare(bushSpacingPx, ppm);
+  const bushMinPx = metersToPixels(vegetation.bush.diameterM.min, ppm);
+  const bushMaxPx = metersToPixels(vegetation.bush.diameterM.max, ppm);
+
+  forEachHexCellInRect(bushLattice, minX, minY, maxX, maxY, (cell) => {
+    const sizeRank = hash32(seed, cell.col, cell.row, 6607) / 4294967296;
+    const bushDiameter = bushMinPx + sizeRank * (bushMaxPx - bushMinPx);
+    const bushRadius = bushDiameter / 2;
+    const edge = bushRadius;
+    if (
+      cell.x < edge ||
+      cell.y < edge ||
+      cell.x > zone.width - edge ||
+      cell.y > zone.height - edge
+    ) {
+      return;
+    }
+    if (spawnDistance(zone, cell.x, cell.y) < clearingRadius) return;
+
+    const targetMax =
+      baseDensityAt(cell.x, cell.y, densityConfig) *
+      density.bushRatio *
+      maxMultiplier;
+    const pMax = Math.min(1, targetMax / bushMaxDensity);
+    if (pMax <= 0 || cell.rank >= pMax) return;
+
+    const densityRank = pMax > 0 ? cell.rank / pMax : 0;
+    const random = mulberry32(
+      (seed ^ (cell.col * 1597334677) ^ (cell.row * 3812015801)) >>> 0
+    );
+    const variant =
+      vegetation.tree.variants[
+        Math.floor(random() * vegetation.tree.variants.length)
+      ];
+
+    trees.push({
+      id: `gen_${chunk.cx}_${chunk.cy}_b_${cell.col}_${cell.row}`,
+      variant,
+      x: cell.x,
+      y: cell.y,
+      trunkRadius: 0,
+      trunkDiameter: 0,
+      canopyRadius: bushRadius,
+      canopyDiameter: bushDiameter,
+      seed: Math.floor(random() * 1_000_000_000),
+      rotation: random() * Math.PI * 2,
+      winterBare: false,
+      kind: 'bush',
+      blocksMovement: vegetation.bush.blocksMovement,
+      densityRank,
+      source: 'generated',
+    });
+  });
+
+  return trees;
+}

@@ -4,8 +4,11 @@ import {
   ContentValidationErrorPayload,
   parseJsonSafe,
   validateAppearanceCatalog,
+  validateCollisionCatalog,
   validatePresetsCatalog,
+  validateTerrainDensityCatalog,
   validateTraitsCatalog,
+  validateVegetationCatalog,
   validateZonesCatalog,
 } from './dataValidator';
 import { GameEventBus } from './events';
@@ -15,6 +18,9 @@ export const DATA_FILE_PATHS = {
   traits: 'data/traits.json',
   presets: 'data/presets.json',
   zones: 'data/zones.json',
+  vegetation: 'data/vegetation.json',
+  collision: 'data/collision.json',
+  terrainDensity: 'data/terrain_density.json',
 } as const;
 
 export type TextFetcher = (path: string) => Promise<string>;
@@ -39,23 +45,46 @@ export async function loadAndValidateContent(
     return parseJsonSafe(file, rawText);
   };
 
-  const [appearanceRaw, traitsRaw, presetsRaw, zonesRaw] = await Promise.all([
+  const [
+    appearanceRaw,
+    traitsRaw,
+    presetsRaw,
+    zonesRaw,
+    vegetationRaw,
+    collisionRaw,
+    terrainDensityRaw,
+  ] = await Promise.all([
     loadSingle(DATA_FILE_PATHS.appearance),
     loadSingle(DATA_FILE_PATHS.traits),
     loadSingle(DATA_FILE_PATHS.presets),
     loadSingle(DATA_FILE_PATHS.zones),
+    loadSingle(DATA_FILE_PATHS.vegetation),
+    loadSingle(DATA_FILE_PATHS.collision),
+    loadSingle(DATA_FILE_PATHS.terrainDensity),
   ]);
 
   const appearance = validateAppearanceCatalog(appearanceRaw, DATA_FILE_PATHS.appearance);
   const traits = validateTraitsCatalog(traitsRaw, DATA_FILE_PATHS.traits);
   const presets = validatePresetsCatalog(presetsRaw, DATA_FILE_PATHS.presets);
   const zones = validateZonesCatalog(zonesRaw, DATA_FILE_PATHS.zones);
+  const vegetation = validateVegetationCatalog(
+    vegetationRaw,
+    DATA_FILE_PATHS.vegetation
+  );
+  const collision = validateCollisionCatalog(collisionRaw, DATA_FILE_PATHS.collision);
+  const terrainDensity = validateTerrainDensityCatalog(
+    terrainDensityRaw,
+    DATA_FILE_PATHS.terrainDensity
+  );
 
   return {
     appearance,
     traits,
     presets,
     zones,
+    vegetation,
+    collision,
+    terrainDensity,
   };
 }
 

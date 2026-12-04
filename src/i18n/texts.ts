@@ -245,6 +245,8 @@ export interface LocaleTexts {
     switchPresetHint: string;
     activeFlagsTitle: string;
     returnToMenu: string;
+    densityLabel: string;
+    pathMapLabel: string;
     seasons: {
       label: string;
       spring: string;
@@ -600,6 +602,8 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       switchPresetHint: 'Altera somente as flags do antecedente sem modificar aparência, traços, objetivo, zona ou posição.',
       activeFlagsTitle: 'Flags Ativas',
       returnToMenu: 'Voltar ao Menu',
+      densityLabel: 'Densidade',
+      pathMapLabel: 'Mapa de caminhos',
       seasons: {
         label: 'Estação',
         spring: 'Primavera',
@@ -953,6 +957,8 @@ export const LOCALE_TEXTS: Record<LocaleId, LocaleTexts> = {
       switchPresetHint: 'Updates only background flags without altering appearance, traits, objective, zone, or position.',
       activeFlagsTitle: 'Active Flags',
       returnToMenu: 'Return to Menu',
+      densityLabel: 'Density',
+      pathMapLabel: 'Path map',
       seasons: {
         label: 'Season',
         spring: 'Spring',

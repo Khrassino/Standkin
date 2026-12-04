@@ -1,0 +1,59 @@
+import type {
+  TreeSeasonId,
+  ZoneDef,
+  ZoneObstacleDef,
+  ZonePropDef,
+  ZoneTreeDef,
+} from '../dataValidator';
+
+export type TerrainMaterialId = 0 | 1 | 2 | 3;
+
+export const TERRAIN_MATERIAL = {
+  BASE: 0 as TerrainMaterialId,
+  MOSS: 1 as TerrainMaterialId,
+  SOIL: 2 as TerrainMaterialId,
+  LITTER: 3 as TerrainMaterialId,
+};
+
+export interface TerrainChunk {
+  cx: number;
+  cy: number;
+  originX: number;
+  originY: number;
+  size: number;
+  tileSize: number;
+  tilesPerSide: number;
+  /** Material index per tile (TERRAIN_MATERIAL). */
+  materials: Uint8Array;
+  /** Per-tile 0..255 brightness modulation. */
+  shades: Uint8Array;
+  /** Per-tile 0..255 snow mask, multiplied by the season snow cover. */
+  snowMask: Uint8Array;
+  trees: ZoneTreeDef[];
+  props: ZonePropDef[];
+  obstacles: ZoneObstacleDef[];
+}
+
+export interface TerrainSeasonPalette {
+  base: string;
+  accent: string;
+  moss: string;
+  soil: string;
+  litter: string;
+  snow: string;
+}
+
+export interface TerrainSeasonProfile {
+  id: TreeSeasonId;
+  palette: TerrainSeasonPalette;
+  snowCover: number;
+}
+
+export interface TerrainStats {
+  generatedChunks: number;
+  authoredTrees: number;
+  authoredProps: number;
+  authoredObstacles: number;
+  generatorEnabled: boolean;
+  seed: number;
+}

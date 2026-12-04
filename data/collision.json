@@ -1,0 +1,39 @@
+{
+  "player": {
+    "bodyRadiusM": 0.55,
+    "passageRadiusM": 0.3
+  },
+  "trunk": {
+    "blocks": true
+  },
+  "canopy": {
+    "blocks": false
+  },
+  "gaps": {
+    "normalMinM": 0.9,
+    "difficultMinM": 0.6,
+    "difficultSpeedMultiplier": 0.5,
+    "generationMinM": 0.6,
+    "generationPreferredM": 1.1
+  },
+  "blockingProps": {
+    "log_moss_a": { "radiusM": 0.35 },
+    "log_moss_b": { "radiusM": 0.35 },
+    "log_hollow": { "radiusM": 0.4 },
+    "log_small": { "radiusM": 0.25 },
+    "stump_a": { "radiusM": 0.4 },
+    "stump_b": { "radiusM": 0.35 },
+    "boulder_a": { "radiusM": 0.55 },
+    "boulder_b": { "radiusM": 0.7 },
+    "boulder_cluster": { "radiusM": 0.9 },
+    "rocks_scatter": { "radiusM": 0.45 }
+  },
+  "water": {
+    "blocks": true,
+    "bodies": []
+  },
+  "pathfinding": {
+    "gridM": 0.1,
+    "bodyRadiusM": 0.55
+  }
+}

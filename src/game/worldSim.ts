@@ -1,5 +1,11 @@
 import { normalizeAngle } from './characterBody';
-import { ContentRegistry, ZoneDef, ZoneObstacleDef } from './dataValidator';
+import {
+  CollisionCatalog,
+  ContentRegistry,
+  TreeSeasonId,
+  ZoneDef,
+  ZoneObstacleDef,
+} from './dataValidator';
 import { GameEventBus, WorldInputEvent, WorldStateUpdatedEvent } from './events';
 import {
   GameRunSave,
@@ -8,6 +14,7 @@ import {
   saveRunToSlot,
   switchSavePresetFlagsOnly,
 } from './saves';
+import { TerrainWorld, createTerrainWorld } from './terrain/terrainWorld';
 
 export interface WorldPlayerState {
   zoneId: string;
@@ -87,6 +94,37 @@ function resolveCircleVsCircle(
   return { x: cx + minDist, y: cy };
 }
 
+/**
+ * Treats a pair of trunks whose free gap is narrower than the body as one
+ * capsule. Per-tree resolution alone can leave the body overlapping one trunk
+ * while the other pushes it back, letting it squeeze through over several
+ * frames. The capsule has no feasible centre line, so it blocks reliably.
+ */
+function resolveCircleVsSegment(
+  px: number,
+  py: number,
+  radius: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  segmentRadius: number
+): { x: number; y: number } {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const len2 = abx * abx + aby * aby;
+  let t = len2 > 0 ? ((px - ax) * abx + (py - ay) * aby) / len2 : 0;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return resolveCircleVsCircle(
+    px,
+    py,
+    radius,
+    ax + abx * t,
+    ay + aby * t,
+    segmentRadius
+  );
+}
+
 function resolveObstacleCollision(
   px: number,
   py: number,
@@ -110,9 +148,18 @@ function resolveObstacleCollision(
 export class WorldSimulation {
   private state: WorldPlayerState;
   private readonly zone: ZoneDef;
+  private readonly terrain?: TerrainWorld;
+  private readonly collision?: CollisionCatalog;
 
-  constructor(zone: ZoneDef, initial?: Partial<WorldPlayerState>) {
+  constructor(
+    zone: ZoneDef,
+    initial?: Partial<WorldPlayerState>,
+    terrain?: TerrainWorld,
+    collision?: CollisionCatalog
+  ) {
     this.zone = zone;
+    this.terrain = terrain;
+    this.collision = collision ?? terrain?.getCatalogs()?.collision;
     this.state = {
       zoneId: zone.id,
       x: initial?.x ?? zone.spawn.x,
@@ -138,31 +185,146 @@ export class WorldSimulation {
       my /= len;
     }
 
-    let nextX = this.state.x + mx * this.zone.playerMoveSpeed * dt;
-    let nextY = this.state.y + my * this.zone.playerMoveSpeed * dt;
+    const bodyRadius = this.zone.playerCollisionRadius;
+    const ppm =
+      this.terrain?.getCatalogs()?.vegetation.scale.pixelsPerMeter ?? 40;
+    const passageRadius = this.collision
+      ? this.collision.player.passageRadiusM * ppm
+      : bodyRadius;
+    const speedMultiplier =
+      this.terrain?.getVegetationSpeedMultiplier(this.state.x, this.state.y) ??
+      1;
 
-    const r = this.zone.playerCollisionRadius;
-    for (const obstacle of this.zone.obstacles) {
-      const resolved = resolveObstacleCollision(nextX, nextY, r, obstacle);
+    let nextX =
+      this.state.x + mx * this.zone.playerMoveSpeed * speedMultiplier * dt;
+    let nextY =
+      this.state.y + my * this.zone.playerMoveSpeed * speedMultiplier * dt;
+
+    const obstacles = this.terrain
+      ? this.terrain.queryObstaclesNear(nextX, nextY, bodyRadius)
+      : this.zone.obstacles;
+    for (const obstacle of obstacles) {
+      const resolved = resolveObstacleCollision(nextX, nextY, bodyRadius, obstacle);
       nextX = resolved.x;
       nextY = resolved.y;
     }
 
-    for (const tree of this.zone.trees) {
-      const resolved = resolveCircleVsCircle(
+    if (this.terrain) {
+      for (const collider of this.terrain.queryPropCollidersNear(
         nextX,
         nextY,
-        r,
-        tree.x,
-        tree.y,
-        tree.trunkRadius
-      );
-      nextX = resolved.x;
-      nextY = resolved.y;
+        bodyRadius + 100
+      )) {
+        const resolved = resolveCircleVsCircle(
+          nextX,
+          nextY,
+          bodyRadius,
+          collider.x,
+          collider.y,
+          collider.radius
+        );
+        nextX = resolved.x;
+        nextY = resolved.y;
+      }
+
+      for (const collider of this.terrain.queryWaterNear(
+        nextX,
+        nextY,
+        bodyRadius
+      )) {
+        const resolved = resolveCircleVsCircle(
+          nextX,
+          nextY,
+          bodyRadius,
+          collider.x,
+          collider.y,
+          collider.radius
+        );
+        nextX = resolved.x;
+        nextY = resolved.y;
+      }
+
+      for (const rect of this.terrain.getWaterRects()) {
+        const resolved = resolveCircleVsRect(
+          nextX,
+          nextY,
+          bodyRadius,
+          rect.x,
+          rect.y,
+          rect.width,
+          rect.height
+        );
+        nextX = resolved.x;
+        nextY = resolved.y;
+      }
     }
 
-    nextX = Math.max(r, Math.min(this.zone.width - r, nextX));
-    nextY = Math.max(r, Math.min(this.zone.height - r, nextY));
+    const treeRadius = this.terrain ? passageRadius : bodyRadius;
+    const treeCandidates = this.terrain
+      ? this.terrain.queryTreesNear(nextX, nextY, treeRadius + 48)
+      : this.zone.trees;
+    // Several passes are required for a player squeezed between two trunks:
+    // resolving one circle can push the body into its neighbour. Repeating the
+    // pass makes opposing normals converge instead of letting the body slip
+    // through the gap one frame at a time.
+    for (let pass = 0; pass < 3; pass++) {
+      for (const tree of treeCandidates) {
+        if (tree.blocksMovement === false) continue;
+        if (tree.trunkRadius <= 0) continue;
+        const resolved = resolveCircleVsCircle(
+          nextX,
+          nextY,
+          treeRadius,
+          tree.x,
+          tree.y,
+          tree.trunkRadius
+        );
+        nextX = resolved.x;
+        nextY = resolved.y;
+      }
+    }
+
+    // Gaps narrower than the body are solid capsules. Only the nearest trunks
+    // are considered, so this stays O(1) per frame in a dense forest.
+    if (this.terrain && this.collision) {
+      const solidGap = treeRadius * 2;
+      const nearest = treeCandidates
+        .filter((tree) => tree.blocksMovement !== false && tree.trunkRadius > 0)
+        .map((tree) => ({
+          tree,
+          distance: Math.hypot(tree.x - nextX, tree.y - nextY),
+        }))
+        .sort((a, b) => a.distance - b.distance)
+        .slice(0, 16)
+        .map((entry) => entry.tree);
+
+      for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < nearest.length; i++) {
+          for (let j = i + 1; j < nearest.length; j++) {
+            const a = nearest[i];
+            const b = nearest[j];
+            const centerDistance = Math.hypot(b.x - a.x, b.y - a.y);
+            const gap = centerDistance - a.trunkRadius - b.trunkRadius;
+            if (gap >= solidGap - 1e-6) continue;
+            const resolved = resolveCircleVsSegment(
+              nextX,
+              nextY,
+              treeRadius,
+              a.x,
+              a.y,
+              b.x,
+              b.y,
+              Math.max(a.trunkRadius, b.trunkRadius)
+            );
+            nextX = resolved.x;
+            nextY = resolved.y;
+          }
+        }
+      }
+    }
+
+    nextX = Math.max(bodyRadius, Math.min(this.zone.width - bodyRadius, nextX));
+    nextY = Math.max(bodyRadius, Math.min(this.zone.height - bodyRadius, nextY));
 
     let nextAngle = this.state.facingAngle;
     if (Number.isFinite(input.aimWorldX) && Number.isFinite(input.aimWorldY)) {
@@ -188,6 +350,7 @@ export class WorldSimulation {
 export interface WorldSystemsHandle {
   getRunSave: () => GameRunSave;
   getZone: () => ZoneDef;
+  getTerrain: () => TerrainWorld;
   dispose: () => void;
 }
 
@@ -206,6 +369,9 @@ export function createWorldSystemsBridge(
     registry.zones.zones.find((z) => z.id === registry.zones.defaultZoneId) ??
     registry.zones.zones[0];
 
+  const initialSeason: TreeSeasonId =
+    initialRunSave.world.season ?? zone.defaultSeason;
+
   let currentRunSave: GameRunSave = {
     ...initialRunSave,
     world: {
@@ -213,16 +379,28 @@ export function createWorldSystemsBridge(
       x: initialRunSave.world.x,
       y: initialRunSave.world.y,
       facingAngle: initialRunSave.world.facingAngle,
+      season: initialSeason,
     },
   };
 
-  const sim = new WorldSimulation(zone, currentRunSave.world);
+  const terrain = createTerrainWorld(zone, {
+    vegetation: registry.vegetation,
+    collision: registry.collision,
+    density: registry.terrainDensity,
+  });
+  const sim = new WorldSimulation(
+    zone,
+    currentRunSave.world,
+    terrain,
+    registry.collision
+  );
 
   const unsubInput = bus.on('world:input', (input) => {
     const updated = sim.step(input);
     currentRunSave = {
       ...currentRunSave,
       world: {
+        ...currentRunSave.world,
         zoneId: updated.zoneId,
         x: updated.x,
         y: updated.y,
@@ -230,6 +408,13 @@ export function createWorldSystemsBridge(
       },
     };
     bus.emit('world:stateUpdated', updated);
+  });
+
+  const unsubSeason = bus.on('world:seasonChanged', ({ season }) => {
+    currentRunSave = {
+      ...currentRunSave,
+      world: { ...currentRunSave.world, season },
+    };
   });
 
   const unsubSave = bus.on('save:requested', ({ slotIndex }) => {
@@ -268,8 +453,10 @@ export function createWorldSystemsBridge(
   return {
     getRunSave: () => currentRunSave,
     getZone: () => zone,
+    getTerrain: () => terrain,
     dispose: () => {
       unsubInput();
+      unsubSeason();
       unsubSave();
       unsubPresetSwitch();
     },
